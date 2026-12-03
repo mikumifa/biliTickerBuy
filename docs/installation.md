@@ -6,6 +6,7 @@
 | ------- | -------- | ------------------------------------------- |
 | Windows | 支持     | 推荐 Windows 10 或更高版本                  |
 | Linux   | 支持     | 预构建版本要求 Ubuntu 22.04 或更高版本      |
+| Android | ARM64 Termux 测试包 | 通过 GitHub Actions 获取，在手机浏览器中测试本地界面 |
 | macOS   | 支持     | 支持 Intel 和 Apple Silicon                 |
 | Docker  | 支持     | 适用于其他 Linux 发行版或无预构建版本的平台 |
 | Python  | 支持     | 推荐 Python 3.11                            |
@@ -32,6 +33,18 @@
 - Linux / macOS：`biliTickerBuy`
 
 如果安装包中包含更新脚本，也可以使用其中的脚本更新程序。
+
+### Android 手机上的 Termux
+
+维护者可以在本仓库 **Actions → Termux ARM64 offline UI → Run workflow** 选择已合并的 `main` 分支并手动构建。工作流在 ARM64 Termux 环境中准备 Python wheels，用新的无编译器容器断网安装生成的 ZIP，检查依赖、启动器和本地 Web 页面。验证通过后，可在该次运行的 **Artifacts** 下下载 `termux-arm64-offline-ci`。[工作流定义](../.github/workflows/termux-runtime.yml)
+
+测试者解开下载的 artifact，得到 `biliTickerBuy_android_termux_arm64_ci.zip` 和同名的 `.sha256` 文件。将内层 ZIP 解压到 ARM64 Termux 的主目录下，在解压出的 `biliTickerBuy` 目录运行：
+
+```sh
+./biliTickerBuy ui
+```
+
+首次启动会通过 `pkg` 补齐缺少的系统运行库，这一步需要访问 Termux 软件源。随后启动器创建虚拟环境，从包内 wheels 安装应用依赖。用手机浏览器打开终端显示的 `127.0.0.1` 地址，即可测试本地界面。测试包关闭了在线登录、购票和更新；测试新构建时，请将新 ZIP 解压到新目录。
 
 ---
 

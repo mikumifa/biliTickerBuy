@@ -48,9 +48,12 @@ def _update_script_name() -> str:
 def _runtime_mode() -> str:
     if getattr(sys, "frozen", False):
         return "bundled"
+    app_dir = Path(EXE_PATH)
+    if (app_dir / "biliTickerBuy").is_file() and (app_dir / "update.sh").is_file():
+        return "bundled"
     if sys.argv and sys.argv[0].endswith(".py"):
         return "source"
-    if (Path(EXE_PATH) / "pyproject.toml").exists():
+    if (app_dir / "pyproject.toml").exists():
         return "source"
     return "pip"
 

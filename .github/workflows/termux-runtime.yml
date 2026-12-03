@@ -1,0 +1,66 @@
+name: Termux ARM64 offline UI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    if: github.repository == 'mikumifa/biliTickerBuy'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare compiler-free Termux runtime
+        run: |
+          docker build --no-cache --tag termux-runtime:ci - <<'DOCKERFILE'
+          FROM termux/termux-docker:aarch64@sha256:eb5108b5d2b1385a31a5ab9fd3de02f2f7a28c6c916992603b0f9adaca31ad14
+          USER 1000:1000
+          RUN apt-get -o Acquire::Retries=3 update \
+           && apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew upgrade \
+           && apt-get -y --no-install-recommends install python-pip python-numpy python-pandas python-cryptography python-brotli libjpeg-turbo unzip
+          DOCKERFILE
+
+      - name: Build dependency wheels in Termux
+        run: |
+          install -d "$RUNNER_TEMP/termux-ci-work"
+          sudo install -d -o 1000 -g 1000 -m 0755 "$RUNNER_TEMP/termux-ci-work/wheels"
+          docker run --rm -i \
+            --volume "$GITHUB_WORKSPACE:/src:ro" \
+            --volume "$RUNNER_TEMP/termux-ci-work/wheels:/work/wheels" \
+            termux-runtime:ci bash -seu <<'SH'
+          apt-get -y --no-install-recommends install clang rust cmake make pkg-config git
+          bash /src/ci/termux-build-wheels.sh /work/wheels
+          SH
+
+      - name: Assemble Termux offline UI ZIP
+        run: |
+          install -d "$RUNNER_TEMP/termux-ci-work/package"
+          bash ci/termux-package-check.sh "$RUNNER_TEMP/termux-ci-work/wheels" "$RUNNER_TEMP/termux-ci-work/package"
+
+      - name: Install the ZIP offline in a fresh runtime
+        run: |
+          # Match a phone's filesystem before entering Termux as its normal user.
+          docker run --rm --network none --user 0:0 --entrypoint /system/bin/sh \
+            --volume "$GITHUB_WORKSPACE/ci/termux-verify.sh:/termux-verify.sh:ro" \
+            --volume "$RUNNER_TEMP/termux-ci-work/package:/input:ro" \
+            termux-runtime:ci -ec 'rm -f /.dockerenv; exec /entrypoint.sh bash /termux-verify.sh /input/biliTickerBuy_android_termux_arm64_ci.zip'
+
+      - name: Upload verified offline test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: termux-arm64-offline-ci
+          path: |
+            ${{ runner.temp }}/termux-ci-work/package/biliTickerBuy_android_termux_arm64_ci.zip
+            ${{ runner.temp }}/termux-ci-work/package/biliTickerBuy_android_termux_arm64_ci.zip.sha256
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Remove temporary build files
+        if: always()
+        run: sudo rm -rf -- "$RUNNER_TEMP/termux-ci-work"
