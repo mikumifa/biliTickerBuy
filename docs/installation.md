@@ -54,6 +54,8 @@ pkg install python-pip python-numpy python-pandas python-cryptography python-bro
 
 通过安装脚本安装时，启动命令为 `btb ui`。首次启动会创建虚拟环境并从 PyPI 安装其余依赖，部分原生扩展需要在手机上编译。请保持网络连接并等待终端显示本地地址，然后用手机浏览器打开该地址。更新时先停止程序，在安装目录中运行 `sh update.sh`，然后重新启动。
 
+开发者可以通过 **Termux ARM64 build check** 验证这组依赖。工作流在 ARM64 Termux 容器中从软件源下载并构建 Python wheels，再在另一个无编译器的容器中断网安装，检查依赖、命令行帮助和本地 Web 界面。验收过程仅访问回环地址。[工作流定义](../.github/workflows/termux-runtime.yml)
+
 ---
 
 ## 方法二：Linux / macOS 命令行安装
