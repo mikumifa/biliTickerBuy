@@ -3,7 +3,7 @@ set -euo pipefail
 
 build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT
-wheel_dir=/work/wheels
+wheel_dir=${1:?expected an output directory for Android wheels}
 mkdir -p "$wheel_dir" "$build_dir/tools"
 
 python -m venv --system-site-packages --without-pip "$build_dir/venv"
@@ -22,7 +22,22 @@ export PIP_FIND_LINKS="$build_dir/tools"
 
 # Resolve against the same Termux packages as the clean runtime. Asking pip
 # wheel to resolve the top-level requirements directly would rebuild NumPy.
-"$py" -m pip install --dry-run --report "$build_dir/plan.json" -r /src/requirements.txt
+"$py" - > "$build_dir/constraints.txt" <<'PY'
+from pathlib import Path
+import tomllib
+
+system_packages = {"pip", "numpy", "pandas", "cryptography", "brotli"}
+for package in tomllib.loads(Path("/src/uv.lock").read_text())["package"]:
+    if "registry" not in package["source"] or package["name"] in system_packages:
+        continue
+    pin = f"{package['name']}=={package['version']}"
+    markers = package.get("resolution-markers", [])
+    if markers:
+        pin += "; " + " or ".join(f"({marker})" for marker in markers)
+    print(pin)
+PY
+"$py" -m pip install --dry-run --report "$build_dir/plan.json" \
+    -c "$build_dir/constraints.txt" -r /src/requirements.txt
 "$py" - "$build_dir/plan.json" > "$build_dir/inputs.txt" <<'PY'
 import json
 import sys

@@ -8,8 +8,8 @@ for tool in clang gcc cargo rustc cmake make; do
   fi
 done
 
+archive=${1:?expected the path to the Termux CI ZIP}
 work=$(mktemp -d)
-wheel_dir=${1:-/work/wheels}
 ui_pid=
 cleanup() {
   if [[ -n "$ui_pid" ]]; then
@@ -21,20 +21,57 @@ cleanup() {
 trap cleanup EXIT
 
 python -c 'import platform, sys; assert sys.platform == "android" and platform.machine() == "aarch64"; print(sys.version)'
-python -m venv --system-site-packages --without-pip "$work/venv"
-py="$work/venv/bin/python"
-export PIP_DISABLE_PIP_VERSION_CHECK=1
-"$py" -m pip install --no-index --only-binary=:all: --find-links="$wheel_dir" -r /src/requirements.txt
+unzip -q "$archive" -d "$work"
+cd "$work/biliTickerBuy"
+test -x ./biliTickerBuy
+test -x ./update.sh
+test -f main.py
+test -f requirements.txt
+test ! -e .venv
+compgen -G 'wheelhouse/*.whl' >/dev/null
+for live_module in cptoken task/buy_helpers.py util/h2client/ja_h2_client.py util/request/TokenUtil.py util/proxy/ProxyState.py; do
+  test ! -e "$live_module"
+done
+
+export GRADIO_ANALYTICS_ENABLED=False HF_HUB_OFFLINE=1 BROWSER=/data/data/com.termux/files/usr/bin/true PYTHONUNBUFFERED=1
+./biliTickerBuy --help
+py="$PWD/.venv/bin/python"
 "$py" -m pip check
 
-# The app stores its configuration, logs and temporary files next to main.py.
-mkdir "$work/app"
-cd /src
-cp -R app_cmd assets cptoken interface tab task util main.py app_update.py app_version.py pyproject.toml "$work/app/"
-cd "$work/app"
-export GRADIO_ANALYTICS_ENABLED=False HF_HUB_OFFLINE=1 BROWSER=/data/data/com.termux/files/usr/bin/true PYTHONUNBUFFERED=1
-"$py" main.py --help
-"$py" main.py ui --server-name 127.0.0.1 --port 7860 >"$work/ui.log" 2>&1 &
+if ./biliTickerBuy buy >"$work/buy.log" 2>&1; then
+  echo "The offline CLI unexpectedly accepted a purchase command" >&2
+  exit 1
+fi
+grep -F '已停止' "$work/buy.log"
+
+"$py" - <<'PY'
+import socket
+
+from termux_ci_guard import RiskStop
+from interface import execution, managed_runner
+from task import buy
+
+for entrypoint in (buy.buy_stream, execution.start_managed_buy, managed_runner.main):
+    try:
+        entrypoint(None)
+    except RiskStop as exc:
+        assert "已停止" in str(exc), str(exc)
+    else:
+        raise AssertionError(f"Offline execution entrypoint returned: {entrypoint.__name__}")
+
+with socket.socket() as probe:
+    probe.settimeout(2)
+    try:
+        probe.connect(("192.0.2.1", 443))
+    except PermissionError as exc:
+        assert "回环" in str(exc), str(exc)
+    else:
+        raise AssertionError("Application guard did not reject a non-loopback connection")
+
+print("Offline execution and external networking were refused")
+PY
+
+./biliTickerBuy ui --server-name 127.0.0.1 --port 7860 >"$work/ui.log" 2>&1 &
 ui_pid=$!
 
 if ! "$py" - "$ui_pid" <<'PY'

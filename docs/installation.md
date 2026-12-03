@@ -6,7 +6,7 @@
 | ------- | -------- | ------------------------------------------- |
 | Windows | 支持     | 推荐 Windows 10 或更高版本                  |
 | Linux   | 支持     | 预构建版本要求 Ubuntu 22.04 或更高版本      |
-| Android | ARM64 Termux | 在 Termux 中启动，通过手机浏览器访问界面 |
+| Android | ARM64 Termux 测试包 | 通过 GitHub Actions 获取，在手机浏览器中测试本地界面 |
 | macOS   | 支持     | 支持 Intel 和 Apple Silicon                 |
 | Docker  | 支持     | 适用于其他 Linux 发行版或无预构建版本的平台 |
 | Python  | 支持     | 推荐 Python 3.11                            |
@@ -24,7 +24,6 @@
 | Windows | x86_64 / AMD64  | `windows_amd64` |
 | Linux   | x86_64 / AMD64  | `linux_amd64`   |
 | Linux   | ARM64 / AArch64 | `linux_arm64`   |
-| Termux  | ARM64 / AArch64 | `android_termux_arm64` |
 | macOS   | Apple Silicon   | `macos_arm64`   |
 | macOS   | Intel           | `macos_intel`   |
 
@@ -37,24 +36,15 @@
 
 ### Android 手机上的 Termux
 
-在 Termux 中运行 `uname -m` 确认架构为 `aarch64` 或 `arm64`。在 Termux 主目录中安装，以便执行启动脚本和创建 Python 虚拟环境。
+维护者可以在本仓库 **Actions → Termux ARM64 offline UI → Run workflow** 选择已合并的 `main` 分支并手动构建。工作流在 ARM64 Termux 环境中准备 Python wheels，用新的无编译器容器断网安装生成的 ZIP，检查依赖、启动器和本地 Web 页面。验证通过后，可在该次运行的 **Artifacts** 下下载 `termux-arm64-offline-ci`。[工作流定义](../.github/workflows/termux-runtime.yml)
 
-先安装 Termux 提供的 Python 原生库、编译工具和解压工具：
-
-```sh
-pkg install python-pip python-numpy python-pandas python-cryptography python-brotli \
-    rust cmake make pkg-config libjpeg-turbo unzip
-```
-
-对于包含 `android_termux_arm64` 资产的上游版本，可以使用下文的命令行安装脚本。手动安装时，将该版本的 Termux ZIP 下载到手机，解压到主目录，进入解压出的 `biliTickerBuy` 目录，运行：
+测试者解开下载的 artifact，得到 `biliTickerBuy_android_termux_arm64_ci.zip` 和同名的 `.sha256` 文件。将内层 ZIP 解压到 ARM64 Termux 的主目录下，在解压出的 `biliTickerBuy` 目录运行：
 
 ```sh
 ./biliTickerBuy ui
 ```
 
-通过安装脚本安装时，启动命令为 `btb ui`。首次启动会创建虚拟环境并从 PyPI 安装其余依赖，部分原生扩展需要在手机上编译。请保持网络连接并等待终端显示本地地址，然后用手机浏览器打开该地址。更新时先停止程序，在安装目录中运行 `sh update.sh`，然后重新启动。
-
-开发者可以通过 **Termux ARM64 build check** 验证这组依赖。工作流在 ARM64 Termux 容器中从软件源下载并构建 Python wheels，再在另一个无编译器的容器中断网安装，检查依赖、命令行帮助和本地 Web 界面。验收过程仅访问回环地址。[工作流定义](../.github/workflows/termux-runtime.yml)
+首次启动会通过 `pkg` 补齐缺少的系统运行库，这一步需要访问 Termux 软件源。随后启动器创建虚拟环境，从包内 wheels 安装应用依赖。用手机浏览器打开终端显示的 `127.0.0.1` 地址，即可测试本地界面。测试包关闭了在线登录、购票和更新；测试新构建时，请将新 ZIP 解压到新目录。
 
 ---
 
