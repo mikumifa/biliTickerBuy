@@ -117,7 +117,9 @@ jobs:
               exit 1
             fi
             python3 -m venv --system-site-packages --without-pip "$VENV_DIR"
-            "$VENV_DIR/bin/python" -m pip install -r "$APP_DIR/requirements.txt"
+            # maturin needs the Python build's Android API level to tag native wheels.
+            ANDROID_API_LEVEL="${ANDROID_API_LEVEL:-$(python3 -c 'import sys; print(sys.getandroidapilevel())')}" \
+              "$VENV_DIR/bin/python" -m pip install -r "$APP_DIR/requirements.txt"
             touch "$DEPS_MARKER"
           fi
 
