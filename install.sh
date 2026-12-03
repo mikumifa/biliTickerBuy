@@ -6,6 +6,19 @@ REPO="mikumifa/biliTickerBuy"
 UNAME_S="$(uname -s)"
 UNAME_M="$(uname -m)"
 
+is_termux() {
+  [ -n "${TERMUX_VERSION-}" ] && return 0
+
+  case "${PREFIX-}" in
+    */com.termux/files/usr)
+      return 0
+      ;;
+  esac
+
+  [ -d "/data/data/com.termux/files/usr" ] && return 0
+  return 1
+}
+
 # 未设置 GH_PROXY 时使用默认代理。
 #
 # 禁用代理：
@@ -22,7 +35,14 @@ LAUNCHER_PATH="$BIN_DIR/btb"
 PATH_MARKER_BEGIN="# >>> biliTickerBuy PATH >>>"
 PATH_MARKER_END="# <<< biliTickerBuy PATH <<<"
 
+if [ "$UNAME_S" = "Linux" ] && is_termux; then
+  UNAME_S="Termux"
+fi
+
 case "$UNAME_S:$UNAME_M" in
+  Termux:aarch64|Termux:arm64)
+    PLATFORM_KEY="android_termux_arm64"
+    ;;
   Linux:x86_64|Linux:amd64)
     PLATFORM_KEY="linux_amd64"
     ;;
@@ -65,7 +85,6 @@ resolve_url() {
 }
 
 VERSION_INFO_URL="https://github.com/$REPO/releases/latest/download/version-info.json"
-VERSION_INFO_URL="$(resolve_url "$VERSION_INFO_URL")"
 
 http_get() {
   url="$1"
@@ -707,8 +726,13 @@ LAUNCHER_NEW="${LAUNCHER_PATH}.new"
 
 rm -f "$LAUNCHER_NEW"
 
+LAUNCHER_SHELL="/usr/bin/env sh"
+if [ "$PLATFORM_KEY" = "android_termux_arm64" ]; then
+  LAUNCHER_SHELL="/system/bin/sh"
+fi
+
 cat >"$LAUNCHER_NEW" <<EOF
-#!/usr/bin/env sh
+#!$LAUNCHER_SHELL
 exec "$INSTALL_DIR/biliTickerBuy" "\$@"
 EOF
 

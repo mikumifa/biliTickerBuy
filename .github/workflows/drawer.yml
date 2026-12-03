@@ -54,6 +54,9 @@ jobs:
               name: ubuntu-22.04-arm
               filename: linux_arm64
           - os:
+              name: ubuntu-22.04
+              filename: android_termux_arm64
+          - os:
               name: macos-14
               filename: macos_arm64
           - os:
@@ -71,9 +74,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: 3.11
-          cache: "pip"
+          cache: ${{ matrix.config.os.filename != 'android_termux_arm64' && 'pip' || '' }}
 
       - name: Upgrade setuptools, wheel, and install requirements
+        if: matrix.config.os.filename != 'android_termux_arm64'
         shell: bash
         run: |
           python -m pip install --upgrade pip setuptools wheel
@@ -81,6 +85,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Build PyInstaller
+        if: matrix.config.os.filename != 'android_termux_arm64'
         shell: bash
         run: |
           pyinstaller main.spec
@@ -91,7 +96,37 @@ jobs:
           RELEASE_DIR="release/biliTickerBuy"
           mkdir -p "$RELEASE_DIR"
 
-          if [ "${{ matrix.config.os.filename }}" = "windows_amd64" ]; then
+          if [ "${{ matrix.config.os.filename }}" = "android_termux_arm64" ]; then
+            cp -R app_cmd assets cptoken interface tab task util "$RELEASE_DIR/"
+            cp main.py app_version.py app_update.py __init__.py pyproject.toml requirements.txt "$RELEASE_DIR/"
+            find "$RELEASE_DIR" -type d -name '__pycache__' -prune -exec rm -rf {} +
+            find "$RELEASE_DIR" -type f -name '*.pyc' -delete
+            cat > "$RELEASE_DIR/biliTickerBuy" <<'EOF'
+          #!/system/bin/sh
+          set -eu
+
+          APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+          VENV_DIR="$APP_DIR/.venv"
+          DEPS_MARKER="$VENV_DIR/.deps-ready"
+
+          if [ ! -x "$VENV_DIR/bin/python" ] || [ ! -f "$DEPS_MARKER" ]; then
+            if ! python3 -c 'from importlib.metadata import version
+          for package in ("pip", "numpy", "pandas", "cryptography", "brotli"):
+              version(package)'; then
+              echo '请先安装 Termux 依赖：pkg install python-pip python-numpy python-pandas python-cryptography python-brotli rust cmake make pkg-config libjpeg-turbo' >&2
+              exit 1
+            fi
+            python3 -m venv --system-site-packages --without-pip "$VENV_DIR"
+            "$VENV_DIR/bin/python" -m pip install -r "$APP_DIR/requirements.txt"
+            touch "$DEPS_MARKER"
+          fi
+
+          exec "$VENV_DIR/bin/python" "$APP_DIR/main.py" "$@"
+          EOF
+            chmod +x "$RELEASE_DIR/biliTickerBuy"
+            sed '1c\#!/system/bin/sh' assets/updater/update.sh > "$RELEASE_DIR/update.sh"
+            chmod +x "$RELEASE_DIR/update.sh"
+          elif [ "${{ matrix.config.os.filename }}" = "windows_amd64" ]; then
             cp dist/biliTickerBuy.exe "$RELEASE_DIR/biliTickerBuy.exe"
             cp assets/updater/update.bat "$RELEASE_DIR/update.bat"
           elif [[ "${{ matrix.config.os.filename }}" == macos_* ]]; then
@@ -120,8 +155,15 @@ jobs:
             -DestinationPath "./tmp.zip" `
             -Force
 
+      - name: Zip the Build-termux
+        if: matrix.config.os.filename == 'android_termux_arm64'
+        shell: bash
+        run: |
+          cd ./release
+          zip -r ../tmp.zip biliTickerBuy
+
       - name: Zip the Build-linux
-        if: matrix.config.os.filename != 'windows_amd64' && !startsWith(matrix.config.os.filename, 'macos_')
+        if: startsWith(matrix.config.os.filename, 'linux_')
         shell: bash
         run: |
           cd ./dist

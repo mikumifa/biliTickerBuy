@@ -5,7 +5,28 @@ REPO="mikumifa/biliTickerBuy"
 UNAME_S="$(uname -s)"
 UNAME_M="$(uname -m)"
 
+is_termux() {
+  [ -n "${TERMUX_VERSION-}" ] && return 0
+
+  case "${PREFIX-}" in
+    */com.termux/files/usr)
+      return 0
+      ;;
+  esac
+
+  [ -d "/data/data/com.termux/files/usr" ] && return 0
+  return 1
+}
+
+if [ "$UNAME_S" = "Linux" ] && is_termux; then
+  UNAME_S="Termux"
+fi
+
 case "$UNAME_S:$UNAME_M" in
+  Termux:aarch64|Termux:arm64)
+    PLATFORM_KEY="android_termux_arm64"
+    BINARY_NAME="biliTickerBuy"
+    ;;
   Linux:x86_64|Linux:amd64)
     PLATFORM_KEY="linux_amd64"
     BINARY_NAME="biliTickerBuy"
@@ -39,18 +60,11 @@ ENV_INSTALL_FILE="$INSTALL_DIR/.env.install"
 # 1. 当前 shell 中的 GH_PROXY
 # 2. .env.install 中的 GH_PROXY
 # 3. 默认代理
-GH_PROXY_FROM_ENV="${GH_PROXY-}"
-
-if [ -f "$ENV_INSTALL_FILE" ]; then
+if [ -z "${GH_PROXY+x}" ] && [ -f "$ENV_INSTALL_FILE" ]; then
   # shellcheck disable=SC1090
   . "$ENV_INSTALL_FILE"
 fi
-
-if [ -n "$GH_PROXY_FROM_ENV" ]; then
-  GH_PROXY="$GH_PROXY_FROM_ENV"
-else
-  GH_PROXY="${GH_PROXY:-https://gh-proxy.org}"
-fi
+GH_PROXY="${GH_PROXY-https://gh-proxy.org}"
 
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -187,23 +201,41 @@ if ! RELEASE_JSON="$(request_release_json)"; then
   exit 1
 fi
 
-# 将每个 asset 对象拆到单独一行，再匹配当前平台的 CLI zip。
-ASSET_URL="$(
-  printf '%s' "$RELEASE_JSON" |
-    tr -d '\n' |
-    sed 's/},{/},\
-{/g' |
-    grep "\"name\":\"[^\"]*_${PLATFORM_KEY}_[^\"]*\.zip\"" |
-    sed -n 's/.*"browser_download_url":"\([^"]*\)".*/\1/p' |
-    head -n 1
-)"
+if [ "$PLATFORM_KEY" = "android_termux_arm64" ]; then
+  require_cmd python3
+  release_asset="$(printf '%s' "$RELEASE_JSON" | python3 -c '
+import json
+import sys
 
-RELEASE_TAG="$(
-  printf '%s' "$RELEASE_JSON" |
-    tr -d '\n' |
-    sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' |
-    head -n 1
-)"
+release = json.load(sys.stdin)
+print(release["tag_name"])
+for asset in release["assets"]:
+    name = asset["name"]
+    if "_android_termux_arm64_" in name and name.endswith(".zip"):
+        print(asset["browser_download_url"])
+        break
+')"
+  RELEASE_TAG="$(printf '%s\n' "$release_asset" | sed -n '1p')"
+  ASSET_URL="$(printf '%s\n' "$release_asset" | sed -n '2p')"
+else
+  # 将每个 asset 对象拆到单独一行，再匹配当前平台的 CLI zip。
+  ASSET_URL="$(
+    printf '%s' "$RELEASE_JSON" |
+      tr -d '\n' |
+      sed 's/},{/},\
+{/g' |
+      grep "\"name\":\"[^\"]*_${PLATFORM_KEY}_[^\"]*\.zip\"" |
+      sed -n 's/.*"browser_download_url":"\([^"]*\)".*/\1/p' |
+      head -n 1
+  )"
+
+  RELEASE_TAG="$(
+    printf '%s' "$RELEASE_JSON" |
+      tr -d '\n' |
+      sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' |
+      head -n 1
+  )"
+fi
 
 if [ -z "$ASSET_URL" ]; then
   echo "最新版本中未找到当前平台 ${PLATFORM_KEY} 对应的更新包。" >&2
@@ -253,6 +285,18 @@ PACKAGE_DIR="$(dirname "$PACKAGE_BINARY")"
 echo "[biliTickerBuy] 找到程序文件：$PACKAGE_BINARY"
 echo "[biliTickerBuy] 正在替换本地文件..."
 
+if [ "$PLATFORM_KEY" = "android_termux_arm64" ]; then
+  # Termux 包还包含启动器使用的 Python 源码和依赖清单。
+  # 启动器和更新脚本交由下方的通用替换流程处理。
+  rm -f "$INSTALL_DIR/.venv/.deps-ready"
+  for entry in "$PACKAGE_DIR"/*; do
+    case "${entry##*/}" in
+      "$BINARY_NAME"|update.sh) continue ;;
+    esac
+    cp -R "$entry" "$INSTALL_DIR/"
+  done
+fi
+
 # 先复制到临时路径，再通过 mv 替换，尽量避免产生半写入文件。
 NEW_BINARY="$INSTALL_DIR/.${BINARY_NAME}.new"
 
@@ -299,8 +343,9 @@ if [ ! -f "$ENV_INSTALL_FILE" ] && [ -f "$PACKAGE_DIR/.env.install" ]; then
   fi
 fi
 
-# 可按需要复制与主程序同目录的其他运行文件。
-# 当前只明确更新主程序和更新脚本，避免误覆盖用户数据与配置。
+if [ "$PLATFORM_KEY" = "android_termux_arm64" ]; then
+  printf '%s\n' "$RELEASE_TAG" >"$INSTALL_DIR/.version"
+fi
 
 rm -f "$TEMP_ZIP"
 rm -rf "$TEMP_EXTRACT"

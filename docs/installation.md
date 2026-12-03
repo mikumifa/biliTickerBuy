@@ -6,6 +6,7 @@
 | ------- | -------- | ------------------------------------------- |
 | Windows | 支持     | 推荐 Windows 10 或更高版本                  |
 | Linux   | 支持     | 预构建版本要求 Ubuntu 22.04 或更高版本      |
+| Android | ARM64 Termux | 在 Termux 中启动，通过手机浏览器访问界面 |
 | macOS   | 支持     | 支持 Intel 和 Apple Silicon                 |
 | Docker  | 支持     | 适用于其他 Linux 发行版或无预构建版本的平台 |
 | Python  | 支持     | 推荐 Python 3.11                            |
@@ -23,6 +24,7 @@
 | Windows | x86_64 / AMD64  | `windows_amd64` |
 | Linux   | x86_64 / AMD64  | `linux_amd64`   |
 | Linux   | ARM64 / AArch64 | `linux_arm64`   |
+| Termux  | ARM64 / AArch64 | `android_termux_arm64` |
 | macOS   | Apple Silicon   | `macos_arm64`   |
 | macOS   | Intel           | `macos_intel`   |
 
@@ -32,6 +34,25 @@
 - Linux / macOS：`biliTickerBuy`
 
 如果安装包中包含更新脚本，也可以使用其中的脚本更新程序。
+
+### Android 手机上的 Termux
+
+在 Termux 中运行 `uname -m` 确认架构为 `aarch64` 或 `arm64`。在 Termux 主目录中安装，以便执行启动脚本和创建 Python 虚拟环境。
+
+先安装 Termux 提供的 Python 原生库、编译工具和解压工具：
+
+```sh
+pkg install python-pip python-numpy python-pandas python-cryptography python-brotli \
+    rust cmake make pkg-config libjpeg-turbo unzip
+```
+
+对于包含 `android_termux_arm64` 资产的上游版本，可以使用下文的命令行安装脚本。手动安装时，将该版本的 Termux ZIP 下载到手机，解压到主目录，进入解压出的 `biliTickerBuy` 目录，运行：
+
+```sh
+./biliTickerBuy ui
+```
+
+通过安装脚本安装时，启动命令为 `btb ui`。首次启动会创建虚拟环境并从 PyPI 安装其余依赖，部分原生扩展需要在手机上编译。请保持网络连接并等待终端显示本地地址，然后用手机浏览器打开该地址。更新时先停止程序，在安装目录中运行 `sh update.sh`，然后重新启动。
 
 ---
 
