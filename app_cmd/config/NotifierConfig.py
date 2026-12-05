@@ -27,7 +27,7 @@ class NotifierConfig(BasicConfig):
         db="serverchanKey",
         cli="--notifier-config.serverchan-key",
     )
-    """ServerChan Turbo send key."""
+    """ServerChan send key (supports Turbo / ServerChan3 / ServerChan Max)."""
 
     serverchan3_api_url: str = config_field(
         "",
