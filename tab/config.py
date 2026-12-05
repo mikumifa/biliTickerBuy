@@ -657,7 +657,7 @@ def go_settings_tab(header_ui):
                         🗨️ **抢票成功提醒**
 
                         > 你需要去对应的网站获取 key 或 token，然后填入下面的输入框  
-                        > [Server酱<sup>Turbo</sup>](https://sct.ftqq.com/sendkey) | [pushplus](https://www.pushplus.plus/uc.html) | [Server酱<sup>3</sup>](https://sc3.ft07.com/sendkey) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [Telegram](https://t.me/BotFather)
+                        > [Server酱<sup>Turbo</sup>](https://sct.ftqq.com/sendkey) | [Server酱 Max](https://doc.max.ft07.com/) | [pushplus](https://www.pushplus.plus/uc.html) | [Server酱<sup>3</sup>](https://sc3.ft07.com/sendkey) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [Telegram](https://t.me/BotFather)
                         > 留空以不启用提醒功能
 
                         ### 🔍 推送服务对比
@@ -682,9 +682,9 @@ def go_settings_tab(header_ui):
                     gr.Markdown("#### Server酱")
                     serverchan_ui = gr.Textbox(
                         value=ConfigDB.get("serverchanKey") or "",
-                        label="Server酱ᵀᵘʳᵇᵒ的SendKey｜输入完成后，回车键保存",
+                        label="Server酱 SendKey（支持 Turbo / Server酱³ / Server酱 Max）｜输入完成后，回车键保存",
                         interactive=True,
-                        info="https://sct.ftqq.com/",
+                        info="支持 SCT...（Turbo）、sctp...（Server酱³）与 scx-...（Server酱 Max，https://doc.max.ft07.com/）",
                     )
                     serverchan3_ui = gr.Textbox(
                         value=ConfigDB.get("serverchan3ApiUrl") or "",
