@@ -243,6 +243,40 @@ chmod +x biliTickerBuy
 
 确认文件来源可信后，再根据系统提示选择是否继续运行。
 
+### 启动时报 `startup-events ... failed (code 502)`
+
+典型报错：
+
+```text
+Exception: Couldn't start the app because 'http://127.0.0.1:7860/gradio_api/startup-events'
+failed (code 502). Check your network or proxy settings to ensure localhost is accessible.
+```
+
+这是**系统代理（Clash/V2Ray 等）把 localhost 也代理了**：代理收到本机请求后无法回源，返回 502。
+
+处理方式（任选其一）：
+
+1. 临时关闭代理软件的「系统代理」，再启动程序；
+2. 用 PowerShell 设置本机绕过，再启动程序：
+
+   ```powershell
+   $env:NO_PROXY = "127.0.0.1,localhost,::1,0.0.0.0"
+   $env:no_proxy = $env:NO_PROXY
+   # 如果还想保留系统代理访问外网，同时设置（端口按你的代理软件修改）
+   $env:HTTP_PROXY = "http://127.0.0.1:7890"
+   $env:HTTPS_PROXY = $env:HTTP_PROXY
+   & "C:\path\to\biliTickerBuy.exe"
+   ```
+
+3. 使用最新源码启动（已内置 localhost 代理绕过）：
+
+   ```powershell
+   cd D:\VSCWorkshop\biliTickerBuy
+   .\.venv\Scripts\python.exe main.py
+   ```
+
+> 如果只是浏览器打不开页面，也检查 7860 端口是否被占用：`netstat -ano | findstr :7860`。
+
 ### Linux / macOS 安装后找不到 `btb`
 
 安装脚本默认会将命令目录添加到用户的 `PATH`。
@@ -270,3 +304,11 @@ python -m site --user-base
 ```bash
 python -m biliTickerBuy
 ```
+
+---
+
+## 下一步
+
+- 第一次使用：查看[使用说明书](https://n1x87b5cqay.feishu.cn/wiki/Eg4xwt3Dbiah02k1WqOcVk2YnMd)。
+- 想把任务交给远程服务器或多台 CDN 集群：查看[远程服务器部署指南](./remote-server.md)与[CDN 多集群配置指南](./cdn-multi-cluster.md)。
+- 用 Docker 长期运行：查看[Docker 部署指南](./docker-deployment.md)。

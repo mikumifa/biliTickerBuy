@@ -17,11 +17,69 @@ def exit_app_ui():
     gr.Info("程序将在弹出提示后退出")
 
 
+def ensure_local_bypass_proxy() -> None:
+    """让 Gradio 的 127.0.0.1 启动探测绕开系统代理。
+
+    Windows 上开启 Clash/V2Ray 等「系统代理」后，Python 的
+    ``urllib.request.getproxies()`` 会把 127.0.0.1 也交给代理，Gradio 访问
+    ``http://127.0.0.1:7860/gradio_api/startup-events`` 时就会收到代理返回的
+    502，从而启动失败。这里同时做两件事：
+
+    * 把 localhost/127.0.0.1/::1 加进 NO_PROXY；
+    * 把探测到的系统代理写入 HTTP(S)_PROXY，避免只设置 NO_PROXY 时
+      urllib 把环境变量当成唯一来源而丢掉系统代理（影响访问 B 站）。
+    """
+
+    import urllib.request
+
+    detected: dict[str, str] = {}
+    registry_getter = getattr(urllib.request, "getproxies_registry", None)
+    if callable(registry_getter):
+        try:
+            detected = dict(registry_getter() or {})
+        except Exception:
+            detected = {}
+    if not detected:
+        try:
+            detected = dict(urllib.request.getproxies() or {})
+        except Exception:
+            detected = {}
+
+    existing = (
+        os.environ.get("NO_PROXY")
+        or os.environ.get("no_proxy")
+        or str(detected.get("no") or "")
+    )
+    entries = [
+        item.strip() for item in existing.replace(";", ",").split(",") if item.strip()
+    ]
+    for host in ("127.0.0.1", "localhost", "::1", "0.0.0.0"):
+        if host not in entries:
+            entries.append(host)
+    no_proxy_value = ",".join(entries)
+    os.environ["NO_PROXY"] = no_proxy_value
+    os.environ["no_proxy"] = no_proxy_value
+
+    for scheme, env_name in (
+        ("http", "HTTP_PROXY"),
+        ("https", "HTTPS_PROXY"),
+        ("ftp", "FTP_PROXY"),
+    ):
+        proxy = str(detected.get(scheme) or "").strip()
+        if (
+            proxy
+            and not os.environ.get(env_name)
+            and not os.environ.get(env_name.lower())
+        ):
+            os.environ[env_name] = proxy
+
+
 def shutdown_app_process(delay_seconds: float = 1.0) -> None:
     threading.Timer(delay_seconds, lambda: os._exit(0)).start()
 
 
 def ticker_cmd(args: TickerCliArgs):
+    ensure_local_bypass_proxy()
     from tab.go import go_start_tab
     from tab.config import go_settings_tab
     from tab.log import log_tab, refresh_log_panel, refresh_task_panel
@@ -190,7 +248,7 @@ def ticker_cmd(args: TickerCliArgs):
                     )
                 with gr.Tab("生成配置", id="config", elem_id="btb-tab-config"):
                     setting_tab(account_change_state)
-                with gr.Tab("操作抢票", id="go", elem_id="btb-tab-go"):
+                with gr.Tab("操作抢票", id="go", elem_id="btb-tab-go") as go_tab:
                     (
                         go_task_refresh_token,
                         go_task_panel,
@@ -233,6 +291,13 @@ def ticker_cmd(args: TickerCliArgs):
             fn=load_go_settings_configs,
             inputs=None,
             outputs=go_settings_load_outputs,
+            show_progress="hidden",
+            queue=False,
+        )
+        go_tab.select(
+            fn=load_go_start_configs,
+            inputs=None,
+            outputs=go_start_load_outputs,
             show_progress="hidden",
             queue=False,
         )

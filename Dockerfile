@@ -46,6 +46,6 @@ print(
 PY
 
 COPY . .
-EXPOSE 7860
+EXPOSE 7860 8787
 
 CMD ["python", "main.py"]

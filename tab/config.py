@@ -4,6 +4,7 @@ import gradio as gr
 from loguru import logger
 
 from app_cmd.config.BuyConfig import BuyConfig
+from tab.remote import remote_settings_section
 from task.page_gate import normalize_mobile_ticket_page_url
 from util import (
     ConfigDB,
@@ -936,6 +937,12 @@ def go_settings_tab(header_ui):
                             info="超过此时间仍未出现立即购票，当前抢票程序会终止。",
                         )
 
+            with gr.Tab("远程"):
+                (
+                    load_remote_settings,
+                    remote_settings_outputs,
+                ) = remote_settings_section()
+
     save_proxy_btn.click(
         fn=input_https_proxy, inputs=https_proxy_ui, outputs=https_proxy_ui
     )
@@ -1226,6 +1233,7 @@ def go_settings_tab(header_ui):
             gr.update(value=buy_defaults.proxy_cooldown_seconds),
             gr.update(value=buy_defaults.proxy_backoff_max_seconds),
             gr.update(value=buy_defaults.notifier_config.notify_proxy_exhausted),
+            *load_remote_settings(),
         ]
 
     return load_go_settings_configs, [
@@ -1272,4 +1280,5 @@ def go_settings_tab(header_ui):
         proxy_cooldown_seconds_ui,
         proxy_backoff_max_seconds_ui,
         notify_proxy_exhausted_ui,
+        *remote_settings_outputs,
     ]

@@ -9,6 +9,12 @@ from starlette.exceptions import StarletteDeprecationWarning
 from app_cmd.buy import buy_cmd
 from app_cmd.cli_args import BuyCliArgs, TickerCliArgs
 from app_cmd.ticker import ticker_cmd
+from remote.cli import (
+    RemoteCliArgs,
+    RemoteServerCliArgs,
+    remote_cmd,
+    server_cmd,
+)
 
 warnings.filterwarnings(
     "ignore",
@@ -24,7 +30,15 @@ UiCommand = Annotated[
     TickerCliArgs,
     tyro.conf.subcommand(name="ui", prefix_name=False),
 ]
-CliCommand = BuyCommand | UiCommand
+ServerCommand = Annotated[
+    RemoteServerCliArgs,
+    tyro.conf.subcommand(name="server", prefix_name=False),
+]
+RemoteCommand = Annotated[
+    RemoteCliArgs,
+    tyro.conf.subcommand(name="remote", prefix_name=False),
+]
+CliCommand = BuyCommand | UiCommand | ServerCommand | RemoteCommand
 
 
 def _configure_console_encoding() -> None:
@@ -51,7 +65,7 @@ def _normalize_argv(argv: list[str]) -> list[str]:
         return ["ui"]
 
     first = argv[0]
-    if first in {"buy", "ui", "-h", "--help"}:
+    if first in {"buy", "ui", "server", "remote", "-h", "--help"}:
         return argv
 
     return ["ui", *argv]
@@ -75,6 +89,10 @@ def main() -> None:
         command = command.merge_env(_explicit_cli_flags(argv))
         buy_cmd(command)
         return
+    if isinstance(command, RemoteServerCliArgs):
+        raise SystemExit(server_cmd(command))
+    if isinstance(command, RemoteCliArgs):
+        raise SystemExit(remote_cmd(command))
     ticker_cmd(command)
 
 

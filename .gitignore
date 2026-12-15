@@ -11,6 +11,8 @@ build
 *.log
 *.json
 !assets/fail_messages.json
+!docs/examples/*.json
+*.tar.gz
 tmp/*
 tmp
 __pycache__/

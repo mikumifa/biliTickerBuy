@@ -36,6 +36,19 @@
 
 前往飞书： https://n1x87b5cqay.feishu.cn/wiki/Eg4xwt3Dbiah02k1WqOcVk2YnMd
 
+## 🌐 远程与 CDN 多集群抢票
+
+除了本机抢票，现在还可以把任务交给远程服务器执行，或通过 CDN 同时分发到多个地域的集群：
+
+- [远程服务器部署指南](./docs/remote-server.md)：服务器启动、客户端填写地址/令牌、HTTP API、安全与租约机制。
+- [CDN 多集群配置指南](./docs/cdn-multi-cluster.md)：腾讯云 CDN / EdgeOne 的逐项配置、集群清单、TypeD 鉴权、缓存与回源规则、成本与排障。
+
+功能入口：
+
+- 客户端「高级设置 → 远程」填写**远程服务器地址、访问令牌、CDN 集群清单**；
+- 「操作抢票」页选择**本地 / 远程服务器 / CDN 多集群**三种执行方式；
+- 命令行：`python main.py server ...` 启动服务端，`python main.py remote ...` 以远程方式抢票。
+
 ## ❗ 项目问题
 
 程序使用问题： [点此链接前往 discussions](https://github.com/mikumifa/biliTickerBuy/discussions)

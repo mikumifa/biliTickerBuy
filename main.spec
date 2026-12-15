@@ -20,6 +20,7 @@ hiddenimports += collect_submodules("tab")
 hiddenimports += collect_submodules("util")
 hiddenimports += collect_submodules("interface")
 hiddenimports += collect_submodules("cptoken")
+hiddenimports += collect_submodules("remote")
 
 # 自动选择图标
 if sys.platform == "darwin":

@@ -16,7 +16,16 @@ from tab.log import (
     stop_all_running_tasks,
     visible_task_entries,
 )
+from tab.remote import (
+    REMOTE_MODE_CHOICES,
+    build_target_from_config,
+    get_remote_mode,
+    normalize_remote_mode,
+    render_target_summary_html,
+)
 from task.buy import buy_new_terminal
+from remote.protocol import RemoteConfigurationError
+from remote.runner import spawn_remote_runner, write_spec_for_ui
 from util import (
     ConfigDB,
     GlobalStatusInstance,
@@ -172,6 +181,14 @@ def go_start_tab():
                         visible=True,
                     )
             with gr.Column(elem_classes="btb-card btb-card-sky btb-layout-card"):
+                exec_mode_ui = gr.Radio(
+                    label="执行方式",
+                    choices=REMOTE_MODE_CHOICES,
+                    value=get_remote_mode(),
+                    info="远程服务器地址与令牌在“高级设置 → 远程”中填写。",
+                )
+                remote_summary_ui = gr.HTML(value=render_target_summary_html())
+            with gr.Column(elem_classes="btb-card btb-card-sky btb-layout-card"):
                 gr.HTML(
                     """
                     <div class="btb-card-head">
@@ -323,10 +340,76 @@ def go_start_tab():
         )
         return proc
 
-    def start_go(files, time_start, interval, start_delay_ms, use_local_time):
+    def launch_remote_task(
+        filename: str,
+        *,
+        config: BuyConfig,
+    ):
+        with open(filename, "r", encoding="utf-8") as file:
+            content = file.read()
+        filename_only = os.path.basename(filename)
+        log_file_path = _build_task_log_path(filename_only)
+        target = build_target_from_config()
+        logger.info(
+            "远程启动 {0}（模式={1}，集群={2}）".format(
+                filename_only,
+                target.mode,
+                ",".join(item for item in target.cluster_ids if item) or "自动",
+            )
+        )
+        logger.info(f"任务 {filename_only} 的日志文件：{log_file_path}")
+        spec_path = write_spec_for_ui(
+            buy_config=config,
+            tickets_info=content,
+            target=target,
+            label=filename_only,
+            lease_seconds=target.lease_seconds,
+        )
+        proc = spawn_remote_runner(
+            spec_path=spec_path,
+            log_file_path=log_file_path,
+            log_level=config.log_level,
+            log_retention_days=config.log_retention_days,
+        )
+        mode_label = "远程服务器" if target.mode != "cdn" else "CDN 多集群"
+        GlobalStatusInstance.register_task_log(
+            title=filename_only,
+            mode=mode_label,
+            log_file=log_file_path,
+            pid=proc.pid,
+        )
+        return proc
+
+    def start_go(
+        files,
+        time_start,
+        interval,
+        start_delay_ms,
+        use_local_time,
+        exec_mode,
+    ):
         if not files:
             gr.Warning("未提交抢票配置。")
             return gr.update(visible=False), gr.skip(), gr.skip()
+
+        exec_mode = normalize_remote_mode(exec_mode)
+        ConfigDB.insert("remoteMode", exec_mode)
+        if exec_mode != "local":
+            try:
+                remote_target = build_target_from_config()
+                endpoints = remote_target.resolve_endpoints()
+            except (RemoteConfigurationError, ValueError) as exc:
+                gr.Warning(f"远程配置不可用：{exc}")
+                return gr.update(visible=False), gr.skip(), gr.skip()
+            except Exception as exc:
+                gr.Warning(f"加载远程集群失败：{exc}")
+                return gr.update(visible=False), gr.skip(), gr.skip()
+            logger.info(
+                "远程执行方式={0}，目标集群数={1}".format(
+                    exec_mode,
+                    len(endpoints),
+                )
+            )
 
         try:
             interval = int(interval)
@@ -354,6 +437,12 @@ def go_start_tab():
             use_local_time=use_local_time,
         )
         started = gr.update(visible=True), DEFAULT_START_DELAY_MS, False
+
+        def launch_any(filename: str, *, config: BuyConfig):
+            if exec_mode == "local":
+                return launch_task(filename, config=config)
+            return launch_remote_task(filename, config=config)
+
         proxy_assignment_strategy = str(
             ConfigDB.get("proxyAssignmentStrategy") or "balanced"
         ).lower()
@@ -389,7 +478,7 @@ def go_start_tab():
                             return
                         current_file = pending_files.pop(0)
                     try:
-                        proc = launch_task(
+                        proc = launch_any(
                             current_file,
                             config=buy_config.with_overrides(
                                 https_proxys=proxy_slot,
@@ -412,7 +501,7 @@ def go_start_tab():
         if proxy_assignment_strategy == "local_fanout":
             fanout_proxy_pool = ",".join(https_proxy_list)
             for filename in files:
-                launch_task(
+                launch_any(
                     filename,
                     config=buy_config.with_overrides(
                         https_proxys=fanout_proxy_pool,
@@ -426,7 +515,7 @@ def go_start_tab():
             if assigned_proxies == []:
                 left_task_num = len(files) - idx
                 assigned_proxies = split_proxies(https_proxy_list, left_task_num)
-            launch_task(
+            launch_any(
                 filename,
                 config=buy_config.with_overrides(
                     https_proxys=",".join(assigned_proxies[assigned_proxies_next_idx]),
@@ -529,15 +618,17 @@ def go_start_tab():
             interval_ui,
             start_delay_ms_ui,
             use_local_time_ui,
+            exec_mode_ui,
         ],
         outputs=[task_panel, start_delay_ms_ui, use_local_time_ui],
         js="""
-        (files, timeStart, interval, startDelayMs, useLocalTime) => [
+        (files, timeStart, interval, startDelayMs, useLocalTime, execMode) => [
             files,
             document.getElementById("datetime")?.value ?? timeStart,
             interval,
             startDelayMs,
             useLocalTime,
+            execMode,
         ]
         """,
     ).then(
@@ -551,9 +642,27 @@ def go_start_tab():
         outputs=[task_refresh_token, task_panel],
     )
 
+    def _on_exec_mode_change(mode):
+        ConfigDB.insert("remoteMode", normalize_remote_mode(mode))
+        return render_target_summary_html()
+
+    exec_mode_ui.change(
+        fn=_on_exec_mode_change,
+        inputs=exec_mode_ui,
+        outputs=remote_summary_ui,
+    )
+
     def load_go_start_configs():
-        return gr.update(
-            value=ConfigDB.get_as_int("requestInterval", DEFAULT_REQUEST_INTERVAL)
+        return (
+            gr.update(
+                value=ConfigDB.get_as_int("requestInterval", DEFAULT_REQUEST_INTERVAL)
+            ),
+            gr.update(value=get_remote_mode()),
         )
 
-    return task_refresh_token, task_panel, load_go_start_configs, [interval_ui]
+    return (
+        task_refresh_token,
+        task_panel,
+        load_go_start_configs,
+        [interval_ui, exec_mode_ui],
+    )

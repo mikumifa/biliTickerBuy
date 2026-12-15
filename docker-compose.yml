@@ -20,3 +20,32 @@ services:
       # - BTB_BARK_VOLUME=10
       # - BTB_NTFY_URL=https://ntfy.sh/topic
     restart: unless-stopped
+
+  # 可选：远程抢票服务器。需要先设置 BTB_REMOTE_TOKEN 再执行：
+  #   docker compose --profile remote up -d btb-remote
+  btb-remote:
+    build: .
+    image: bilitickerbuy
+    container_name: btb_remote_container
+    profiles: ["remote"]
+    command:
+      - python
+      - main.py
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8787"
+    ports:
+      - "8787:8787"
+    environment:
+      - BTB_REMOTE_TOKEN=${BTB_REMOTE_TOKEN:-}
+      - BTB_REMOTE_SIGNING_SECRET=${BTB_REMOTE_SIGNING_SECRET:-}
+      - BTB_REMOTE_CLUSTER_ID=${BTB_REMOTE_CLUSTER_ID:-cluster-1}
+      - BTB_REMOTE_CLUSTER_NAME=${BTB_REMOTE_CLUSTER_NAME:-}
+      - BTB_REMOTE_PATH_PREFIX=${BTB_REMOTE_PATH_PREFIX:-}
+      - BTB_REMOTE_PUBLIC_URL=${BTB_REMOTE_PUBLIC_URL:-}
+      - BTB_REMOTE_DATA_DIR=/app/data/btb_remote
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

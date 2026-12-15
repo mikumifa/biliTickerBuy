@@ -294,6 +294,31 @@ class BasicConfig:
         payload.update(changes)
         return type(self)(**payload)
 
+    def to_mapping(self, source_name: str) -> dict[str, Any]:
+        """把配置导出成某个来源（runtime/env/db）使用的键值映射。
+
+        嵌套配置（如 NotifierConfig）会被展开合并，这样一份 mapping 就能同时
+        还原主配置与通知配置，适合跨进程/跨机器传输。
+        """
+        payload: dict[str, Any] = {}
+
+        for f in fields(self):
+            if not f.init:
+                continue
+
+            value = getattr(self, f.name)
+            if self._is_nested_config_field(f):
+                if isinstance(value, BasicConfig):
+                    payload.update(value.to_mapping(source_name))
+                continue
+
+            key = f.metadata.get(source_name)
+            if not key:
+                continue
+            payload[key] = copy.deepcopy(value)
+
+        return payload
+
     def to_cli_args(self) -> list[str]:
         args: list[str] = []
 

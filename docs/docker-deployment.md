@@ -122,6 +122,65 @@ docker compose logs -f
 docker compose down
 ```
 
+## 远程抢票服务器（可选）
+
+同一个镜像也可以只启动远程抢票服务端（不带 Web 界面），供客户端通过远程服务器或 CDN 多集群方式调用。
+
+### docker run
+
+```bash
+docker run -d \
+  --name btb-remote \
+  -p 8787:8787 \
+  -e BTB_REMOTE_TOKEN='请替换为至少 32 位随机字符串' \
+  -e BTB_REMOTE_CLUSTER_ID=bj-1 \
+  -e BTB_REMOTE_CLUSTER_NAME='北京一区' \
+  -e BTB_REMOTE_PATH_PREFIX=/c1 \
+  -e BTB_REMOTE_PUBLIC_URL=https://grab.example.com/c1 \
+  -e BTB_REMOTE_DATA_DIR=/app/data/btb_remote \
+  -v $(pwd)/data:/app/data \
+  ghcr.io/mikumifa/bilitickerbuy:latest \
+  python main.py server --host 0.0.0.0 --port 8787
+```
+
+自检：
+
+```bash
+curl -I http://服务器IP:8787/healthz
+curl -s http://服务器IP:8787/api/v1/health \
+  -H "X-BTB-Token: $BTB_REMOTE_TOKEN"
+```
+
+### docker compose
+
+仓库自带 `docker-compose.yml` 中提供了 `btb-remote` 服务（profile `remote`）。先设置令牌：
+
+```bash
+export BTB_REMOTE_TOKEN='请替换为随机字符串'
+export BTB_REMOTE_CLUSTER_ID=bj-1
+export BTB_REMOTE_PATH_PREFIX=/c1
+export BTB_REMOTE_PUBLIC_URL=https://grab.example.com/c1
+docker compose --profile remote up -d btb-remote
+```
+
+远程服务端常用环境变量：
+
+| 环境变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `BTB_REMOTE_TOKEN` | 客户端访问令牌，**必填** | 空 |
+| `BTB_REMOTE_SIGNING_SECRET` | 可选 HMAC 签名密钥 | 空 |
+| `BTB_REMOTE_CLUSTER_ID` | 集群 id，多集群时唯一 | `cluster-1` |
+| `BTB_REMOTE_CLUSTER_NAME` | 集群显示名 | 空 |
+| `BTB_REMOTE_PATH_PREFIX` | CDN 路径前缀，如 `/c1` | 空 |
+| `BTB_REMOTE_PUBLIC_URL` | 集群对客户端可见地址 | 空 |
+| `BTB_REMOTE_DATA_DIR` | 任务状态目录 | 应用目录 `btb_remote` |
+| `BTB_REMOTE_MAX_CONCURRENT_JOBS` | 同时执行任务数 | `2` |
+
+完整的服务端/客户端说明与 CDN 配置见：
+
+- [远程服务器抢票部署指南](./remote-server.md)
+- [CDN 多集群抢票配置指南](./cdn-multi-cluster.md)
+
 ## 常用环境变量
 
 可按需在 `docker run` 或 `docker compose` 中设置以下变量：

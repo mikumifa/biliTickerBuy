@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "updated_at": "2026-11-30T10:00:00+08:00",
+  "clusters": [
+    {
+      "id": "bj-1",
+      "name": "北京一区",
+      "region": "ap-beijing",
+      "base_url": "https://grab.example.com/c1",
+      "weight": 10,
+      "enabled": true
+    },
+    {
+      "id": "sh-1",
+      "name": "上海一区",
+      "region": "ap-shanghai",
+      "base_url": "https://grab.example.com/c2",
+      "weight": 5,
+      "enabled": true
+    },
+    {
+      "id": "gz-1",
+      "name": "广州一区",
+      "region": "ap-guangzhou",
+      "base_url": "https://grab.example.com/c3",
+      "weight": 1,
+      "enabled": false
+    }
+  ]
+}
