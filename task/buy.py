@@ -44,6 +44,7 @@ from task.buy_helpers import (
     summarize_non_json_response as _summarize_non_json_response,
     wait_until_start as _wait_until_start,
 )
+from task.live_pacing import LivePacing
 from task.page_gate import (
     check_ticket_page_availability,
     mobile_ticket_page_url,
@@ -502,7 +503,9 @@ def buy_stream(config: BuyConfig):
     request_interval = max(1, int(config.interval or 1000))
     effective_retry_limit = max(1, int(config.create_retry_limit))
     effective_batch_size = max(1, int(config.create_request_batch_size))
-    rate_limit_delay_ms = max(0, int(config.rate_limit_delay_ms))
+    pacing = LivePacing.from_env(
+        request_interval, max(0, int(config.rate_limit_delay_ms))
+    )
     wait_for_buy_button = bool(config.wait_for_buy_button)
     page_status_check = None
     page_check_before_seconds = max(0, int(config.buy_page_check_before_seconds))
@@ -796,6 +799,7 @@ def buy_stream(config: BuyConfig):
                             retry_outcome.set_exception(exc)
                     except BiliRateLimitError as e:
                         retry_outcome.set_exception(e)
+                        rate_limit_delay_ms = pacing.get("rate_limit_delay_ms")
                         yield emit(
                             "attempt",
                             (
@@ -808,8 +812,7 @@ def buy_stream(config: BuyConfig):
                                 attempt_total=effective_retry_limit,
                             ),
                         )
-                        if rate_limit_delay_ms > 0:
-                            time.sleep(rate_limit_delay_ms / 1000)
+                        pacing.wait("rate_limit_delay_ms")
                         continue  # 不需要sleep
                     except RequestException as e:
                         retry_outcome.set_exception(e)
@@ -856,7 +859,7 @@ def buy_stream(config: BuyConfig):
                                 logger.warning(f"循环内项目详情复检失败（忽略）：{exc}")
                             _reset_refresh_counter()
                     if should_sleep_before_next_attempt:
-                        time.sleep(request_interval / 1000)
+                        pacing.wait("interval_ms")
 
                 if (
                     result is not None
@@ -1026,6 +1029,7 @@ def buy_stream(config: BuyConfig):
             )
         except BiliRateLimitError as e:
             logger.warning(str(e))
+            rate_limit_delay_ms = pacing.get("rate_limit_delay_ms")
             yield emit(
                 "error",
                 (
@@ -1034,8 +1038,7 @@ def buy_stream(config: BuyConfig):
                     else str(e)
                 ),
             )
-            if rate_limit_delay_ms > 0:
-                time.sleep(rate_limit_delay_ms / 1000)
+            pacing.wait("rate_limit_delay_ms")
             yield emit_reprepare("订单准备阶段触发 HTTP 429")
         except BiliConnectionError as e:
             logger.warning(str(e))
