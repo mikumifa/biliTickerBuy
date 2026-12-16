@@ -61,6 +61,31 @@ def test_config_tab_imports():
     assert hasattr(config_tab, "go_settings_tab")
 
 
+def test_serverchan_fields_save_reload_and_clear(monkeypatch):
+    fake, handlers = _build_tab(monkeypatch)
+    fields = [
+        ("inner_input_serverchan", "serverchanKey", "SCTprimary"),
+        ("inner_input_serverchan_extra", "serverchanExtraKey", "SCTextra"),
+        ("inner_input_serverchan3", "serverchan3ApiUrl", "https://example.com/old"),
+    ]
+    for callback, key, value in fields:
+        handlers[callback](f"  {value}  ")
+        assert fake.get(key) == value
+
+    with gr.Blocks():
+        reload_settings, components = config_tab.go_settings_tab(gr.Markdown("header"))
+        updates = reload_settings()
+    assert len(updates) == len(components)
+    for callback, key, value in fields:
+        index = next(
+            i for i, update in enumerate(updates) if update.get("value") == value
+        )
+        assert components[index].type == "password"
+        assert components[index].value == value
+        handlers[callback]("")
+        assert fake.get(key) == ""
+
+
 def test_notify_advanced_callbacks_write_correct_db_keys(monkeypatch):
     fake, handlers = _build_tab(monkeypatch)
 

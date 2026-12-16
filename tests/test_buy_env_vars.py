@@ -25,6 +25,20 @@ def _assemble(argv: list[str]) -> BuyConfig:
     return command.merge_env(main_module._explicit_cli_flags(normalized))
 
 
+def test_serverchan_extra_key_cli_overrides_env(monkeypatch):
+    monkeypatch.setenv("BTB_SERVERCHANKEY", "SCTprimary")
+    monkeypatch.setenv("BTB_SERVERCHAN_EXTRA_KEY", "SCTenv")
+    monkeypatch.setenv("BTB_SERVERCHAN3APIURL", "https://example.com/legacy")
+    assert _assemble(["buy"]).notifier_config.serverchan_extra_key == "SCTenv"
+    flag = "--notifier-config.serverchan-extra-key"
+    cfg = _assemble(["buy", flag, "SCTcli"]).notifier_config
+    assert cfg.serverchan_key == "SCTprimary"
+    assert cfg.serverchan_extra_key == "SCTcli"
+    assert cfg.serverchan3_api_url == "https://example.com/legacy"
+    args = cfg.to_cli_args()
+    assert args[args.index(flag) + 1] == "SCTcli"
+
+
 def test_env_applies_when_no_cli(monkeypatch):
     """只设环境变量、CLI 未传：应读到 env 值。"""
     monkeypatch.setenv("BTB_NTFY_URL", "https://ntfy.example/topic")

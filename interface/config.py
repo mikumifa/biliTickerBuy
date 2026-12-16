@@ -38,7 +38,8 @@ class RuntimeOptions:
     use_local_time: bool = field(default=False, kw_only=True)
     audio_path: str = ""
     pushplusToken: str = ""
-    serverchanKey: str = ""
+    serverchanKey: str = field(default="", repr=False)
+    serverchanExtraKey: str = field(default="", kw_only=True, repr=False)
     barkToken: str = ""
     barkVolume: int = 10
     meowNickname: str = ""
@@ -49,7 +50,7 @@ class RuntimeOptions:
     proxy_api_url: str = ""
     proxy_api_protocol: str = "http"
     proxy_api_request_count: int = 0
-    serverchan3ApiUrl: str = ""
+    serverchan3ApiUrl: str = field(default="", repr=False)
     ntfy_url: str = ""
     ntfy_username: str = ""
     ntfy_password: str = ""
@@ -330,6 +331,7 @@ def build_runtime_options(
     audio_path: str = "",
     pushplusToken: str = "",
     serverchanKey: str = "",
+    serverchanExtraKey: str = "",
     barkToken: str = "",
     barkVolume: int = 10,
     meowNickname: str = "",
@@ -385,6 +387,7 @@ def build_runtime_options(
         audio_path=audio_path,
         pushplusToken=pushplusToken,
         serverchanKey=serverchanKey,
+        serverchanExtraKey=serverchanExtraKey,
         barkToken=barkToken,
         barkVolume=normalize_bark_volume(barkVolume, default=10),
         meowNickname=meowNickname,

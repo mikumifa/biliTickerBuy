@@ -122,7 +122,7 @@ class _FakeResp:
         pass
 
     def json(self):
-        return {"status": 200}
+        return {"code": 0}
 
 
 def test_send_message_uses_configured_timeout(monkeypatch):

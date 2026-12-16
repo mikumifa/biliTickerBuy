@@ -135,11 +135,26 @@ docker compose down
 | `BTB_COOKIES_PATH`   | Cookies 文件路径         | 默认 `/app/cookies.json`，Docker 推荐 `/app/data/cookies.json` |
 | `BTB_LOG_DIR`        | 日志目录                 | 默认 `/app/btb_logs`，Docker 推荐 `/app/data/btb_logs`         |
 | `BTB_SHARE`          | 是否启用 Gradio 公网分享 | `false`                                                    |
+| `BTB_SERVERCHANKEY` | Server酱 SendKey，自动识别 Max、Turbo 和 Server酱³ | 空 |
+| `BTB_SERVERCHAN_EXTRA_KEY` | 额外的 Server酱 SendKey（可选） | 空 |
+| `BTB_SERVERCHAN3APIURL` | Server酱³ 旧版完整 API URL | 空 |
 | `BTB_PUSHPLUSTOKEN`  | PushPlus 通知 token      | 空                                                         |
 | `BTB_BARKTOKEN`      | Bark 通知 token          | 空                                                         |
 | `BTB_BARK_VOLUME`      | Bark 重要警告音量（0-10） | `10`（Bark 服务端不传时默认为 5） |
 | `BTB_NTFY_URL`       | ntfy 推送地址            | 空                                                         |
 | `BTB_NTP_SERVERS`     | NTP 服务器列表            | 空，为空时默认依次使用 `ntp.aliyun.com,ntp.tencent.com,cn.ntp.org.cn,time.cloudflare.com` |
+
+### Server酱推送与迁移
+
+使用 Web 界面时，在「推送」中填写 SendKey 并按回车保存。使用命令行时，可用上表的环境变量，
+也可分别使用 `--notifier-config.serverchan-key`、`--notifier-config.serverchan-extra-key`
+和 `--notifier-config.serverchan3-api-url`。密钥和含密钥的 URL 应妥善保管，避免写入公开文件或日志。
+
+- 新用户可在 [Server酱 Max](https://doc.max.ft07.com/) 获取 `scx-` 开头的密钥。程序自动选择专属域名，使用 [新版推送接口](https://doc.max.ft07.com/api/send/)。
+- 两个 SendKey 均支持 Max、Turbo（`SCT`）和 Server酱³（`sctp`）。例如主密钥填 Turbo，额外密钥填 Max。相同的密钥只发送一次。
+- 根据[停服公告](https://doc.max.ft07.com/announcements/sc3-sunset/)，Server酱³ 将于 2027 年第一季度停止运营。请用原主 SendKey [迁移到 Max](https://max.ft07.com/mo3) 并开启接管。完成后可继续使用原 URL、主密钥和子 AppKey，无需重新填写。旧版 URL 与 SendKey 独立发送，若接收设备相同，建议只配置一项。
+
+迁移后可点击「测试所有推送」，再到接收设备确认是否收到消息。
 
 ## 更新镜像
 
