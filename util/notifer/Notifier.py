@@ -9,6 +9,34 @@ from app_cmd.config.NotifierConfig import NotifierConfig
 DEFAULT_HTTP_TIMEOUT = (5, 10)
 
 
+class NotificationRejected(ValueError):
+    """本次发送无法通过立即重试恢复。异常消息可安全展示给用户。"""
+
+
+def _serverchan_channels(config: NotifierConfig):
+    """工厂和测试面板使用相同的渠道名和去重规则，旧 URL 独立发送。"""
+    primary = (config.serverchan_key or "").strip()
+    extra = (config.serverchan_extra_key or "").strip()
+    for key, suffix, label in ((primary, "", ""), (extra, "Extra", "（额外）")):
+        if suffix and (not key or key == primary):
+            continue
+        if key.startswith("scx-"):
+            name, version = "ServerChanMax", "Server酱 Max"
+        elif key.startswith("sctp"):
+            name, version = "ServerChan3Key", "Server酱³"
+        else:
+            name, version = (
+                "ServerChanTurbo",
+                "Server酱 Turbo" if key else "Server酱 SendKey",
+            )
+        yield name + suffix, key, version + label
+    yield (
+        "ServerChan3",
+        (config.serverchan3_api_url or "").strip(),
+        "Server酱³ 旧版 URL",
+    )
+
+
 def _resolve_timeout(config) -> tuple:
     """从 NotifierConfig 组装 (连接超时, 读取超时) 元组；缺配置时回退到默认。
 
@@ -131,6 +159,9 @@ class NotifierBase(ABC):
                     f"通知同步发送成功（第 {attempt}/{attempts} 次尝试）"
                 )
                 return True
+            except NotificationRejected as e:
+                loguru.logger.error(f"通知发送失败，停止重试: {e}")
+                return False
             except Exception as e:  # 超时/连接错/非2xx 均由 send_message 抛出
                 last_error = e
                 loguru.logger.warning(
@@ -267,43 +298,31 @@ class NotifierManager:
         manager = NotifierManager()
         timeout = _resolve_timeout(config)
 
-        # ServerChan Turbo
-        if config.serverchan_key:
+        for name, value, display_name in _serverchan_channels(config):
+            if not value:
+                continue
             try:
-                from util.notifer.ServerChanUtil import ServerChanTurboNotifier
+                from util.notifer.ServerChanUtil import (
+                    ServerChan3Notifier,
+                    ServerChanNotifier,
+                )
 
-                notifier = ServerChanTurboNotifier(
-                    token=config.serverchan_key,
+                channel = (
+                    ServerChan3Notifier if name == "ServerChan3" else ServerChanNotifier
+                )
+                notifier = channel(
+                    value,
                     title=title,
                     content=content,
                     interval_seconds=interval_seconds,
                     duration_minutes=duration_minutes,
                     timeout=timeout,
+                    retries=config.notify_retries,
+                    backoff=config.notify_backoff,
                 )
-                manager.register_notifier("ServerChanTurbo", notifier)
-            except ImportError as e:
-                loguru.logger.error(f"ServerChanTurbo导入失败: {e}")
-            except Exception as e:
-                loguru.logger.error(f"ServerChanTurbo创建失败: {e}")
-
-        # ServerChan3
-        if config.serverchan3_api_url:
-            try:
-                from util.notifer.ServerChanUtil import ServerChan3Notifier
-
-                notifier = ServerChan3Notifier(
-                    api_url=config.serverchan3_api_url,
-                    title=title,
-                    content=content,
-                    interval_seconds=interval_seconds,
-                    duration_minutes=duration_minutes,
-                    timeout=timeout,
-                )
-                manager.register_notifier("ServerChan3", notifier)
-            except ImportError as e:
-                loguru.logger.error(f"ServerChan3导入失败: {e}")
-            except Exception as e:
-                loguru.logger.error(f"ServerChan3创建失败: {e}")
+                manager.register_notifier(name, notifier)
+            except Exception:
+                loguru.logger.error(f"{display_name}创建失败，请检查推送配置")
 
         # PushPlus
         if config.pushplus_token:
@@ -441,8 +460,7 @@ class NotifierManager:
 
         # 测试每个已配置的推送渠道
         test_cases = [
-            ("ServerChanTurbo", config.serverchan_key, "Server酱ᵀᵘʳᵇᵒ"),
-            ("ServerChan3", config.serverchan3_api_url, "Server酱³"),
+            *_serverchan_channels(config),
             ("PushPlus", config.pushplus_token, "PushPlus"),
             ("Bark", config.bark_token, "Bark"),
             ("Ntfy", config.ntfy_url, "Ntfy"),

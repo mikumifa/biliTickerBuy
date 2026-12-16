@@ -106,7 +106,7 @@ class _FakeResp:
             raise requests.exceptions.HTTPError(f"status={self.status_code}")
 
     def json(self):
-        return {"status": 200}
+        return {"status": 200, "code": 0}
 
 
 def _capture_post(monkeypatch, module, status_code=200):

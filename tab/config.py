@@ -131,11 +131,15 @@ def go_settings_tab(header_ui):
         )
 
     def inner_input_serverchan(x):
-        ConfigDB.insert("serverchanKey", x)
+        ConfigDB.insert("serverchanKey", (x or "").strip())
         return gr.update(value=ConfigDB.get("serverchanKey"))
 
+    def inner_input_serverchan_extra(x):
+        ConfigDB.insert("serverchanExtraKey", (x or "").strip())
+        return gr.update(value=ConfigDB.get("serverchanExtraKey"))
+
     def inner_input_serverchan3(x):
-        ConfigDB.insert("serverchan3ApiUrl", x)
+        ConfigDB.insert("serverchan3ApiUrl", (x or "").strip())
         return gr.update(value=ConfigDB.get("serverchan3ApiUrl"))
 
     def inner_input_pushplus(x):
@@ -657,7 +661,7 @@ def go_settings_tab(header_ui):
                         🗨️ **抢票成功提醒**
 
                         > 你需要去对应的网站获取 key 或 token，然后填入下面的输入框  
-                        > [Server酱<sup>Turbo</sup>](https://sct.ftqq.com/sendkey) | [pushplus](https://www.pushplus.plus/uc.html) | [Server酱<sup>3</sup>](https://sc3.ft07.com/sendkey) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [Telegram](https://t.me/BotFather)
+                        > [Server酱 Max](https://doc.max.ft07.com/) | [Server酱 Turbo](https://sct.ftqq.com/sendkey) | [pushplus](https://www.pushplus.plus/uc.html) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [Telegram](https://t.me/BotFather)
                         > 留空以不启用提醒功能
 
                         ### 🔍 推送服务对比
@@ -666,7 +670,7 @@ def go_settings_tab(header_ui):
                         |----------|------------------------------------|---------------------------------|
                         | Server酱<sup>Turbo</sup> | 简单易用，微信推送              | 微信推送很难看到 |
                         | pushplus | 简单易用，微信推送| 微信推送很难看到               |
-                        | Server酱<sup>3</sup> | APP推送，有中文文档              | 配置复杂 |
+                        | Server酱 Max | App 推送，支持接管 Server酱³ 旧密钥 | 需安装 Max App |
                         | ntfy     | APP推送, 功能强大, 支持长期响铃 | 配置复杂，需要手动搭建或注册公网地址 |
                         | Bark     | iOS通知推送，配置简单，无视静音和勿扰模式，支持APP跳转 | 仅支持iOS设备 |
                         | MeoW     | HMS系统级通知推送，配置简单，无需后台常驻 | 仅支持鸿蒙设备 |
@@ -676,22 +680,37 @@ def go_settings_tab(header_ui):
                         🍎 iOS用户推荐使用 **Bark**，通知效果最佳
                         ⭕ 鸿蒙用户推荐使用 **MeoW**，HMS系统级推送
                         🤖 海外用户/全平台推荐使用 **Telegram**，API 免费且稳定
-                        🛠️ 追求高度自由/有自建服务器/需要在抢票成功时通过手机播放铃声时，建议用 **ntfy** 或 **Server酱³**
+                        🛠️ 需要 App 推送可选 **Server酱 Max**，需要自建服务或持续响铃可选 **ntfy**
                         """
                     )
                     gr.Markdown("#### Server酱")
                     serverchan_ui = gr.Textbox(
                         value=ConfigDB.get("serverchanKey") or "",
-                        label="Server酱ᵀᵘʳᵇᵒ的SendKey｜输入完成后，回车键保存",
+                        label="Server酱 SendKey｜回车保存",
+                        type="password",
                         interactive=True,
-                        info="https://sct.ftqq.com/",
+                        info="自动识别 Max（scx-）、Turbo（SCT）和 Server酱³（sctp）。",
                     )
-                    serverchan3_ui = gr.Textbox(
-                        value=ConfigDB.get("serverchan3ApiUrl") or "",
-                        label="Server酱³的API URL｜输入完成后，回车键保存",
-                        interactive=True,
-                        info="https://sc3.ft07.com/",
+                    gr.Markdown(
+                        "Server酱³ 将于 2027 年第一季度停止运营。"
+                        "用主 SendKey [迁移到 Max](https://max.ft07.com/mo3) 并开启接管后，"
+                        "原地址和密钥可继续使用。[查看公告](https://doc.max.ft07.com/announcements/sc3-sunset/)"
                     )
+                    with gr.Accordion("Server酱高级设置", open=False):
+                        serverchan_extra_ui = gr.Textbox(
+                            value=ConfigDB.get("serverchanExtraKey") or "",
+                            label="额外 SendKey（可选）｜回车保存",
+                            type="password",
+                            interactive=True,
+                            info="可同时使用两个不同的 SendKey。相同的密钥只发送一次。",
+                        )
+                        serverchan3_ui = gr.Textbox(
+                            value=ConfigDB.get("serverchan3ApiUrl") or "",
+                            label="Server酱³ 旧版 API URL｜回车保存",
+                            type="password",
+                            interactive=True,
+                            info="此地址独立发送。若与上面的密钥指向同一收件人，建议只填一项。",
+                        )
                     gr.Markdown("#### PushPlus")
                     pushplus_ui = gr.Textbox(
                         value=ConfigDB.get("pushplusToken") or "",
@@ -962,6 +981,11 @@ def go_settings_tab(header_ui):
     serverchan_ui.submit(
         fn=inner_input_serverchan, inputs=serverchan_ui, outputs=serverchan_ui
     )
+    serverchan_extra_ui.submit(
+        fn=inner_input_serverchan_extra,
+        inputs=serverchan_extra_ui,
+        outputs=serverchan_extra_ui,
+    )
     serverchan3_ui.submit(
         fn=inner_input_serverchan3,
         inputs=serverchan3_ui,
@@ -1176,6 +1200,7 @@ def go_settings_tab(header_ui):
             gr.update(value=get_proxy_api_protocol()),
             gr.update(value=ConfigDB.get("audioPath") or None),
             gr.update(value=ConfigDB.get("serverchanKey") or ""),
+            gr.update(value=ConfigDB.get("serverchanExtraKey") or ""),
             gr.update(value=ConfigDB.get("serverchan3ApiUrl") or ""),
             gr.update(value=ConfigDB.get("pushplusToken") or ""),
             gr.update(value=ConfigDB.get("barkToken") or ""),
@@ -1234,6 +1259,7 @@ def go_settings_tab(header_ui):
         proxy_api_protocol_ui,
         audio_path_ui,
         serverchan_ui,
+        serverchan_extra_ui,
         serverchan3_ui,
         pushplus_ui,
         bark_ui,

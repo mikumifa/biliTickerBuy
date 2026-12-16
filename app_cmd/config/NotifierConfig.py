@@ -16,7 +16,7 @@ def _clamp_bark_volume(value) -> int:
     return max(0, min(10, parsed))
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, repr=False)
 class NotifierConfig(BasicConfig):
     """Notification channels used after success or proxy exhaustion."""
 
@@ -27,7 +27,7 @@ class NotifierConfig(BasicConfig):
         db="serverchanKey",
         cli="--notifier-config.serverchan-key",
     )
-    """ServerChan Turbo send key."""
+    """ServerChan SendKey (Turbo, ServerChan3 or Max)."""
 
     serverchan3_api_url: str = config_field(
         "",
@@ -36,7 +36,7 @@ class NotifierConfig(BasicConfig):
         db="serverchan3ApiUrl",
         cli="--notifier-config.serverchan3-api-url",
     )
-    """ServerChan3 API endpoint."""
+    """Legacy ServerChan3 API URL. Keep after enabling takeover in Max."""
 
     pushplus_token: str = config_field(
         "",
@@ -187,6 +187,15 @@ class NotifierConfig(BasicConfig):
         cast=float,
     )
     """Initial exponential backoff between retries, in seconds."""
+
+    serverchan_extra_key: str = config_field(
+        "",
+        env="BTB_SERVERCHAN_EXTRA_KEY",
+        runtime="serverchanExtraKey",
+        db="serverchanExtraKey",
+        cli="--notifier-config.serverchan-extra-key",
+    )
+    """Optional second ServerChan SendKey, independent of the legacy URL."""
 
     @classmethod
     def from_runtime_options(cls, runtime_options) -> "NotifierConfig":
