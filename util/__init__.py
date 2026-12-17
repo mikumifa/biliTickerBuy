@@ -29,12 +29,14 @@ def get_application_path() -> str:
 
 
 def get_exec_path() -> str:
-    if len(sys.argv[0]) > 0 and sys.argv[0].endswith(
-        ".py"
-    ):  # sometime, argv[0] of `python main.py` is main.py
-        return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    else:
+    if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.realpath(sys.executable))
+    source_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if (len(sys.argv[0]) > 0 and sys.argv[0].endswith(".py")) or os.path.isfile(
+        os.path.join(source_root, "pyproject.toml")
+    ):
+        return source_root
+    return os.getcwd()
 
 
 EXE_PATH: str = get_exec_path()  # 应用目录

@@ -73,24 +73,33 @@ class NotifierBase(ABC):
         start_time = time.time()
         end_time = start_time + (self.duration_minutes * 60)
         count = 0
+        sent = False
 
         while time.time() < end_time and not self.stop_event.is_set():
+            count += 1
             try:
                 # 构建消息内容，包含剩余时间
-                remaining_minutes = int((end_time - time.time()) / 60)
-                remaining_seconds = int((end_time - time.time()) % 60)
+                remaining = max(0.0, end_time - time.time())
+                remaining_minutes = int(remaining // 60)
+                remaining_seconds = int(remaining % 60)
                 message = f"{self.content} [#{count}, 剩余 {remaining_minutes}分{remaining_seconds}秒]"
 
                 # 使用send_message方法发送
                 self.send_message(self.title, message)
                 # 确认发送成功后停止发送
+                sent = True
                 break
 
             except Exception as e:
-                loguru.logger.error(f"通知发送失败: {e}")
-                time.sleep(self.interval_seconds)  # 发生错误时等待重试
+                loguru.logger.error(f"通知发送失败 (第 {count} 次): {e}")
+                self.stop_event.wait(
+                    self.interval_seconds
+                )  # 发生错误时等待重试，支持 stop() 立即唤醒
 
-        loguru.logger.info("通知发送成功")
+        if sent:
+            loguru.logger.info("通知发送成功")
+        else:
+            loguru.logger.warning(f"通知未送达（共尝试 {count} 次）")
 
     def start(self):
         if not self.thread.is_alive():

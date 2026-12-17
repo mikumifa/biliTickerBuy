@@ -11,12 +11,6 @@ from app_version import get_app_version
 from util import get_application_path
 
 
-def exit_app_ui():
-    loguru.logger.info("程序退出")
-    threading.Timer(2.0, lambda: os._exit(0)).start()
-    gr.Info("程序将在弹出提示后退出")
-
-
 def shutdown_app_process(delay_seconds: float = 1.0) -> None:
     threading.Timer(delay_seconds, lambda: os._exit(0)).start()
 
@@ -126,18 +120,20 @@ def ticker_cmd(args: TickerCliArgs):
                     input.setAttribute('spellcheck', 'false');
                 });
             }
-            function watchDropdownEnhance() {
+            function watchUiEnhance() {
                 enhanceDropdownNoKeyboard();
+                enhance();
                 var observer = new MutationObserver(function() {
                     enhanceDropdownNoKeyboard();
+                    enhance();
                 });
                 observer.observe(document.body, {childList: true, subtree: true});
             }
             function enhance(){
                 var root=document.getElementById('btb-time-start');
-                if(!root){setTimeout(enhance,300);return;}
+                if(!root) return;
                 var input=root.querySelector('input[type="text"],textarea');
-                if(!input){setTimeout(enhance,300);return;}
+                if(!input) return;
                 if(root.dataset.enhanced) return;
                 root.dataset.enhanced='1';
                 var ghost=document.createElement('input');
@@ -175,8 +171,8 @@ def ticker_cmd(args: TickerCliArgs):
                 });
             }
             if(document.readyState==='loading')
-                document.addEventListener('DOMContentLoaded',function(){enhance();watchDropdownEnhance();});
-            else {setTimeout(enhance,500);setTimeout(watchDropdownEnhance,300);}
+                document.addEventListener('DOMContentLoaded',watchUiEnhance);
+            else setTimeout(watchUiEnhance,300);
         })();
         </script>
         """

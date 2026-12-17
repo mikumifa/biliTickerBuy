@@ -291,7 +291,11 @@ class BiliRequest:
         response.raise_for_status()
         self.clear_request_count()
         self.mark_current_proxy_success()
-        if response.json().get("msg", "") == "请先登录":
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if isinstance(payload, dict) and payload.get("msg", "") == "请先登录":
             raise RuntimeError("当前未登录，请重新登陆")
         return response
 
