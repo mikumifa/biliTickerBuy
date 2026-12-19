@@ -27,7 +27,7 @@ if sys.platform == "darwin":
     is_windowed = True  # 不会跳出命令行，直接进入webui，需要确保运行稳定
     is_console = False  # 一般命令行应用
 elif sys.platform == "win32":
-    icon_file = os.path.abspath("assets/icon.ico")
+    icon_file = os.path.abspath(os.getenv("BTB_BUILD_ICON") or "assets/icon.ico")
     is_windowed = False  # 需要在windows环境下测试以决定怎样启用
     is_console = True  # 一般命令行应用
 else:

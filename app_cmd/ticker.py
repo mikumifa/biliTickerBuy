@@ -35,6 +35,9 @@ def ticker_cmd(args: TickerCliArgs):
     loguru_config(LOG_DIR, "app.log", enable_console=True, file_colorize=False)
     assets_dir = os.path.join(get_application_path(), "assets")
     icon_path = os.path.join(assets_dir, "icon.ico")
+    from app_cmd.appearance import appearance
+
+    title, icon_path, theme_css = appearance(icon_path)
     css_path = os.path.join(assets_dir, "style.css")
     icon_url = ""
     if os.path.exists(icon_path):
@@ -53,7 +56,7 @@ def ticker_cmd(args: TickerCliArgs):
         <div class="btb-hero__eyebrow">BiliTickerBuy · v{app_version}</div>
         <div class="btb-hero__grid">
             <div>
-                <h1>biliTickerBuy</h1>  
+                <h1>{title}</h1>
             </div>
             <div class="btb-hero__logo" aria-label="biliTickerBuy logo">
                 <img class="btb-hero__logo-image" src="{icon_url}" alt="biliTickerBuy icon">
@@ -86,7 +89,7 @@ def ticker_cmd(args: TickerCliArgs):
         )
 
     with gr.Blocks(
-        title="biliTickerBuy",
+        title=title,
     ) as demo:
         launch_head = """
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.1.1/index.css">
@@ -265,6 +268,8 @@ def ticker_cmd(args: TickerCliArgs):
         prevent_thread_lock=True,
         footer_links=[],
         css_paths=css_path,
+        css=theme_css,
+        favicon_path=icon_path if os.path.isfile(icon_path) else None,
         head=launch_head,
     )
     attach_log_routes(demo.app)
