@@ -154,6 +154,15 @@ class Buy:
         )
         if log_file_path:
             env["BTB_APP_LOG_NAME"] = os.path.basename(log_file_path)
+            import hashlib
+            from pathlib import Path
+
+            slot = hashlib.sha256(env["BTB_APP_LOG_NAME"].encode()).hexdigest()[:16]
+            directory = Path(log_file_path).resolve().parent / "live-control"
+            directory.mkdir(exist_ok=True, parents=True)
+            env["BTB_TASK_STATUS"] = str(directory / (slot + ".status.json"))
+            env["BTB_TASK_SLOT"] = slot
+
         else:
             env.setdefault("BTB_APP_LOG_NAME", f"{uuid.uuid4()}.log")
         kwargs = {}
@@ -278,23 +287,57 @@ def _precheck_notifiers(notifier_config) -> None:
 
 
 def buy_stream(config: BuyConfig):
+    from task.task_status import StatusPublisher
+
     state = BuyStreamState()
+    publisher = StatusPublisher()
+    publisher.publish("starting")
 
     def emit(
         kind: str,
         message: str | None,
         update: BuyStreamUpdate | None = None,
+        *,
+        phase: str | None = None,
+        code=None,
     ):
         if update is not None:
             update.apply_to(state)
         if message is not None:
             state.last_message = message
 
+        # Publish before the terminal's latest-value queue can coalesce events.
+        if (
+            phase is None
+            and update
+            and update.status in {"cooldown", "succeeded", "completed", "failed"}
+        ):
+            phase = update.status
+        if phase:
+            seconds = (
+                state.countdown_seconds
+                if phase == "waiting"
+                else (state.cooldown_remaining if phase == "cooldown" else None)
+            )
+            publisher.publish(
+                phase,
+                code=code,
+                order_id=state.order_id,
+                attempt=state.attempt_current
+                if phase in {"creating", "retry"}
+                else None,
+                seconds=seconds,
+            )
+        data = update.to_dict() if update is not None else {}
+        if phase is not None:
+            data["phase"] = phase
+        if code is not None:
+            data["response_code"] = code
         return BuyStreamEvent(
             kind=kind,
             message=message,
             state=copy.deepcopy(state),
-            data=update.to_dict() if update is not None else {},
+            data=data,
         )
 
     def emit_payment_details(
@@ -420,6 +463,9 @@ def buy_stream(config: BuyConfig):
         *,
         attempt: int | None = None,
     ) -> Generator[object, None, bool]:
+        publisher.publish(
+            "retry", code=getattr(response, "status_code", None), attempt=attempt
+        )
         diagnostic = _request.describe_non_json_response(response)
         summary = _summarize_non_json_response(prefix, diagnostic)
         # 出现 412 风控时，走代理失败处理，切换代理或进入冷却等待。
@@ -628,6 +674,7 @@ def buy_stream(config: BuyConfig):
                     else state.countdown_seconds
                 ),
             ),
+            phase="waiting",
         )
     while isRunning:
         try:
@@ -643,7 +690,12 @@ def buy_stream(config: BuyConfig):
             )
             # if is_hot_project:
             # hot
-            yield emit("stage", "开始准备订单", BuyStreamUpdate(stage="订单准备"))
+            yield emit(
+                "stage",
+                "开始准备订单",
+                BuyStreamUpdate(stage="订单准备"),
+                phase="preparing",
+            )
             prepare_ctoken_state = ticket_state.snapshot(now_ms=ticket_collection_t)
             token_payload["token"] = prepare_ctoken_state.generate_prepare_ctoken()
             request_result_normal = _request.post(
@@ -660,6 +712,8 @@ def buy_stream(config: BuyConfig):
                     "订单准备结果",
                     request_result,  # type: ignore
                 ),
+                phase="preparing",
+                code=request_result.get("errno", request_result.get("code")),
             )
             order_token = _extract_prepare_token(request_result)
             if not order_token:
@@ -700,6 +754,7 @@ def buy_stream(config: BuyConfig):
                     attempt_current=None,
                     attempt_total=effective_retry_limit,
                 ),
+                phase="creating",
             )
             result = None
             retry_outcome = RetryOutcome()
@@ -740,6 +795,8 @@ def buy_stream(config: BuyConfig):
                                 "success",
                                 "创建订单成功",
                                 BuyStreamUpdate(
+                                    status="succeeded",
+                                    order_id=_extract_order_id(ret),
                                     attempt_current=attempt,
                                     attempt_total=effective_retry_limit,
                                 ),
@@ -753,6 +810,8 @@ def buy_stream(config: BuyConfig):
                                 attempt_current=attempt,
                                 attempt_total=effective_retry_limit,
                             ),
+                            phase="creating",
+                            code=err,
                         )
                         terminal_rule = _create_order_terminal_rule(err)
                         if terminal_rule is not None:
@@ -769,6 +828,7 @@ def buy_stream(config: BuyConfig):
                                     attempt_total=effective_retry_limit,
                                     status=terminal_rule.status,
                                 ),
+                                code=err,
                             )
                             break
                         if err == 100051:
@@ -807,6 +867,8 @@ def buy_stream(config: BuyConfig):
                                 attempt_current=attempt,
                                 attempt_total=effective_retry_limit,
                             ),
+                            phase="retry",
+                            code=getattr(e, "code", 429),
                         )
                         if rate_limit_delay_ms > 0:
                             time.sleep(rate_limit_delay_ms / 1000)
