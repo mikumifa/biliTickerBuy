@@ -156,7 +156,10 @@ def _build_session_ticket_preview() -> str:
         )
 
 
-def go_start_tab():
+def go_start_tab(*, local_picker=False):
+    from tab.ticket_folder import picker, selected_paths, SelectedPath
+
+    folder_state, folder_choices = picker(local_picker)
     with gr.Column(elem_classes="btb-page-section"):
         with gr.Column(elem_classes="btb-card btb-card-sky btb-layout-card"):
             with gr.Row(elem_classes="!items-stretch !gap-3"):
@@ -305,8 +308,11 @@ def go_start_tab():
         *,
         config: BuyConfig,
     ):
-        with open(filename, "r", encoding="utf-8") as file:
-            content = file.read()
+        if isinstance(filename, SelectedPath):
+            content = filename.verified()
+        else:
+            with open(filename, "r", encoding="utf-8-sig") as file:
+                content = file.read()
         filename_only = os.path.basename(filename)
         logger.info(f"启动 {filename_only}")
         log_file_path = _build_task_log_path(filename_only)
@@ -323,7 +329,13 @@ def go_start_tab():
         )
         return proc
 
-    def start_go(files, time_start, interval, start_delay_ms, use_local_time):
+    def start_go(
+        files, time_start, interval, start_delay_ms, use_local_time, folder, chosen
+    ):
+        try:
+            files = selected_paths(folder, chosen, files)
+        except (OSError, ValueError, TypeError) as exc:
+            raise gr.Error("配置已改变、未选择或来源冲突，请重新选择。") from exc
         if not files:
             gr.Warning("未提交抢票配置。")
             return gr.update(visible=False), gr.skip(), gr.skip()
@@ -529,15 +541,17 @@ def go_start_tab():
             interval_ui,
             start_delay_ms_ui,
             use_local_time_ui,
+            folder_state,
+            folder_choices,
         ],
         outputs=[task_panel, start_delay_ms_ui, use_local_time_ui],
         js="""
-        (files, timeStart, interval, startDelayMs, useLocalTime) => [
+        (files, timeStart, interval, startDelayMs, useLocalTime, folder, selected) => [
             files,
             document.getElementById("datetime")?.value ?? timeStart,
             interval,
             startDelayMs,
-            useLocalTime,
+            useLocalTime,folder,selected,
         ]
         """,
     ).then(

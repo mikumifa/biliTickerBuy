@@ -196,7 +196,17 @@ def ticker_cmd(args: TickerCliArgs):
                         go_task_panel,
                         load_go_start_configs,
                         go_start_load_outputs,
-                    ) = go_start_tab()
+                    ) = go_start_tab(
+                        local_picker=(
+                            args.server_name in {"127.0.0.1", "localhost", "::1"}
+                            and not args.share
+                            and not args.root_path
+                            and not os.path.exists("/.dockerenv")
+                            and os.environ.get("BTB_DOCKER") != "1"
+                            and os.environ.get("GRADIO_SHARE", "").lower()
+                            not in {"true", "1"}
+                        )
+                    )
                 with gr.Tab(
                     "高级设置",
                     id="advanced",

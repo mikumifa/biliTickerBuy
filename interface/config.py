@@ -519,6 +519,17 @@ def build_ticket_config_from_selection(
     return generate_ticket_config(parameters, defaults=defaults)
 
 
+def parse_task_ticket(text: str) -> dict[str, Any]:
+    data = json.loads(text)
+    # A folder may contain unrelated JSON. Never follow cookie paths from a scanned file.
+    if not isinstance(data, dict) or "cookies" not in data:
+        raise ValueError("需要包含登录信息的购票 JSON。")
+    result = validate_config(data)
+    if not result.ok or result.normalized_config is None:
+        raise ValueError("购票 JSON 校验未通过。")
+    return result.normalized_config
+
+
 def validate_config(config_or_path: str | Path | dict[str, Any]) -> ValidationResult:
     try:
         config = generate_ticket_config(_load_config(config_or_path))
