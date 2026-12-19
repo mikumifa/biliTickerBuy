@@ -70,6 +70,9 @@ class BuyConfig(BasicConfig):
     )
     """Proxy provider API URL used to replenish the proxy pool."""
 
+    batch_clock_offset: str = config_field("")
+    """Internal batch clock offset passed to child processes via the environment."""
+
     proxy_api_protocol: str = config_field(
         "http",
         env="BTB_PROXY_API_PROTOCOL",
