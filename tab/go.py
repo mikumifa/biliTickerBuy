@@ -312,7 +312,12 @@ def go_start_tab():
         log_file_path = _build_task_log_path(filename_only)
         logger.info(f"任务 {filename_only} 的日志文件：{log_file_path}")
         proc = buy_new_terminal(
-            config=config.with_overrides(tickets_info=content),
+            config=config.with_overrides(
+                tickets_info=content,
+                task_name=getattr(
+                    filename, "task_name", os.path.splitext(filename_only)[0]
+                ),
+            ),
             log_file_path=log_file_path,
         )
         GlobalStatusInstance.register_task_log(
