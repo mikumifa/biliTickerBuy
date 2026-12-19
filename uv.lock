@@ -106,6 +106,7 @@ version = "2.15.17"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
+    { name = "filelock" },
     { name = "gradio" },
     { name = "httpx", extra = ["brotli", "http2", "socks", "zstd"] },
     { name = "jinja2" },
@@ -135,6 +136,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = "~=48.0.0" },
+    { name = "filelock", specifier = ">=3.13" },
     { name = "gradio", specifier = ">=6.19.0" },
     { name = "httpx", extras = ["brotli", "http2", "socks", "zstd"], specifier = ">=0.28.1" },
     { name = "jinja2", specifier = ">=3.1.6" },

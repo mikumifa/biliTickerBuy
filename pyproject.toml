@@ -22,6 +22,7 @@ classifiers = [
 ]
 dependencies = [
     "httpx[brotli,http2,socks,zstd]>=0.28.1",
+    "filelock>=3.13",
     "loguru~=0.7.2",
     "ntplib~=0.4.0",
     "packaging>=23.2",

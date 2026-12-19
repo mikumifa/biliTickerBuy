@@ -225,6 +225,10 @@ def go_start_tab():
                     )
 
         with gr.Row(elem_classes="btb-inline-actions !justify-end"):
+            stop_group = gr.Textbox(
+                label="停止组", placeholder="默认不分组，输入后点击应用"
+            )
+            save_group = gr.Button("应用停止组")
             interval_ui = gr.Number(
                 label="抢票间隔",
                 value=None,
@@ -246,6 +250,18 @@ def go_start_tab():
                 ),
                 visible=True,
             )
+
+    from gradio.context import LocalContext
+
+    groups = {}
+
+    def apply_group(name, request: gr.Request):
+        if not request.session_hash:
+            raise gr.Error("无法识别页面会话。")
+        groups[request.session_hash] = name.strip()
+        gr.Info("已应用停止组" if name.strip() else "后续任务独立运行")
+
+    save_group.click(apply_group, inputs=[stop_group], api_visibility="private")
 
     def file_select_handler(select_data: SelectData, files):
         file_label = files[select_data.index]
@@ -344,6 +360,8 @@ def go_start_tab():
         if not https_proxy_list:
             gr.Warning("已关闭直连，请至少配置一个代理。")
             return gr.update(visible=False), gr.skip(), gr.skip()
+        session = getattr(LocalContext.request.get(None), "session_hash", None)
+        group = groups.get(session, "")
         assigned_proxies: list[list[str]] = []
         assigned_proxies_next_idx = 0
         # 从配置文件加载
@@ -354,6 +372,7 @@ def go_start_tab():
             use_local_time=use_local_time,
         )
         started = gr.update(visible=True), DEFAULT_START_DELAY_MS, False
+        buy_config = buy_config.with_overrides(stop_group=group)
         proxy_assignment_strategy = str(
             ConfigDB.get("proxyAssignmentStrategy") or "balanced"
         ).lower()
