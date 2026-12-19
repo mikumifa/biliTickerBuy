@@ -1071,7 +1071,9 @@ def setting_tab(account_change_state=None):
                         elem_classes="btb-strong-button",
                         scale=0,
                     )
-                    config_file_ui = gr.File(visible=False, scale=1)
+                    config_file_ui = gr.DownloadButton(
+                        "下载购票 JSON", visible=False, scale=1
+                    )
 
                 config_output_ui = gr.JSON(label="生成结果", visible=False)
 
