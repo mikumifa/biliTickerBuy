@@ -52,6 +52,9 @@ class BuyConfig(BasicConfig):
     notifier_config: NotifierConfig = nested_config_field(NotifierConfig)
     """Notification settings."""
 
+    stop_group: str = config_field("", cli="--stop-group")
+    """Stop alternate shows after one order for the same project and buyers."""
+
     https_proxys: str = config_field(
         "none",
         env="BTB_HTTPS_PROXYS",

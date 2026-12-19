@@ -104,6 +104,15 @@ class BiliRequest:
         return self._rotate_proxy("手动切换代理")
 
     def post(self, url, data=None, isJson=False):
+        group = getattr(self, "order_group", None)
+        if group is not None:
+            return group.dispatch(
+                lambda url, **opts: self._request("post", url, **opts),
+                url,
+                data=data,
+                isJson=isJson,
+            )
+
         return self._request("post", url, data=data, isJson=isJson)
 
     def current_proxy_display(self) -> str:

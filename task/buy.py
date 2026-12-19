@@ -458,6 +458,25 @@ def buy_stream(config: BuyConfig):
 
     isRunning = True
     tickets_info = json.loads(config.tickets_info)
+    from task.order_group import OrderGroup, GroupStopped
+    from util import LOG_DIR
+
+    group = (
+        OrderGroup(LOG_DIR, config.stop_group, tickets_info)
+        if getattr(config, "stop_group", "").strip()
+        else None
+    )
+
+    def stopped():
+        return emit(
+            "status",
+            "同组已有订单或结果待核对，本场已停止。",
+            BuyStreamUpdate(status="completed"),
+        )
+
+    if group and group.stopped():
+        yield stopped()
+        return
     detail = tickets_info["detail"]
     cookies = tickets_info["cookies"]
     tickets_info.pop("cookies", None)
@@ -494,6 +513,8 @@ def buy_stream(config: BuyConfig):
         h2_client_type=h2_client_type,
         h2_client_options=h2_client_options,
     )
+    if group:
+        _request.order_group = group
     proxy_backoff = ProxyBackoff(max_seconds=config.proxy_backoff_max_seconds)
     is_hot_project = bool(tickets_info.get("is_hot_project", False))
     # use_local_token = bool(config.use_local_token)
@@ -606,6 +627,9 @@ def buy_stream(config: BuyConfig):
         wait_message = wait_state.get("message")
         countdown_value = wait_state.get("countdown")
         countdown_seconds = wait_state.get("countdown_seconds")
+        if group and group.stopped():
+            yield stopped()
+            return
         if wait_state.get("page_gate_timeout"):
             yield emit(
                 "error",
@@ -720,6 +744,9 @@ def buy_stream(config: BuyConfig):
                     clock=clock,
                 )
                 while attempt <= batch_end:
+                    if group and group.stopped():
+                        yield stopped()
+                        return
                     if not isRunning:
                         yield emit("status", "抢票结束")
                         break
@@ -811,6 +838,9 @@ def buy_stream(config: BuyConfig):
                         if rate_limit_delay_ms > 0:
                             time.sleep(rate_limit_delay_ms / 1000)
                         continue  # 不需要sleep
+                    except GroupStopped:
+                        yield stopped()
+                        return
                     except RequestException as e:
                         retry_outcome.set_exception(e)
                         for message in handle_proxy_failure(
@@ -1011,6 +1041,9 @@ def buy_stream(config: BuyConfig):
                 if results and not any(results.values()):
                     logger.error("所有通知渠道同步发送均失败，请检查推送配置或网络。")
                 break
+        except GroupStopped:
+            yield stopped()
+            return
         except (HTTPError, RequestException) as e:
             logger.exception(e)
             yield emit("error", f"请求错误: {e}")
