@@ -456,6 +456,17 @@ def buy_stream(config: BuyConfig):
         )
         return False
 
+    from task.order_review import requires_review
+
+    def manual_check(code=None):
+        detail = ErrorCodes.get_message(code) if code is not None else None
+        reason = detail or "订单结果不明确"
+        return emit(
+            "error",
+            f"{reason}，已停止。请核对平台提示和订单中心，勿重复提交。",
+            BuyStreamUpdate(status="failed"),
+        )
+
     isRunning = True
     tickets_info = json.loads(config.tickets_info)
     detail = tickets_info["detail"]
@@ -652,7 +663,17 @@ def buy_stream(config: BuyConfig):
                 isJson=True,
             )
 
+            if getattr(request_result_normal, "status_code", None) == 412:
+                yield manual_check(412)
+                return
             request_result = request_result_normal.json()
+            if requires_review(request_result, creating=False):
+                yield manual_check(
+                    request_result.get("errno", request_result.get("code"))
+                    if isinstance(request_result, dict)
+                    else None
+                )
+                return
             proxy_backoff.reset()
             yield emit(
                 "status",
@@ -725,12 +746,26 @@ def buy_stream(config: BuyConfig):
                         break
                     should_sleep_before_next_attempt = False
                     try:
-                        create_response = _request.post(
-                            url=url,
-                            data=payload,
-                            isJson=True,
-                        )
-                        ret = create_response.json()
+                        try:
+                            create_response = _request.post(
+                                url=url, data=payload, isJson=True
+                            )
+                            if getattr(create_response, "status_code", None) == 412:
+                                yield manual_check(412)
+                                return
+                            ret = create_response.json()
+                            if requires_review(ret, creating=True):
+                                yield manual_check(
+                                    ret.get("errno", ret.get("code"))
+                                    if isinstance(ret, dict)
+                                    else None
+                                )
+                                return
+                        except BiliRateLimitError:
+                            raise
+                        except Exception:
+                            yield manual_check()
+                            return
                         proxy_backoff.reset()
                         err = int(ret.get("errno", ret.get("code")))
                         retry_outcome.set_response(err, ret)
@@ -775,25 +810,7 @@ def buy_stream(config: BuyConfig):
                             yield emit_reprepare("token过期")
                             token_expired = True
                             break
-                        if err == 100034:
-                            yield emit(
-                                "status",
-                                f"更新票价为：{ret['data']['pay_money'] / 100}",
-                                BuyStreamUpdate(
-                                    attempt_current=attempt,
-                                    attempt_total=effective_retry_limit,
-                                ),
-                            )
-                            tickets_info["pay_money"] = ret["data"]["pay_money"]
                         should_sleep_before_next_attempt = True
-                    except JSONDecodeError as exc:
-                        handled_412 = yield from handle_non_json_response(
-                            "创建订单接口",
-                            create_response,
-                            attempt=attempt,
-                        )
-                        if not handled_412:
-                            retry_outcome.set_exception(exc)
                     except BiliRateLimitError as e:
                         retry_outcome.set_exception(e)
                         yield emit(
