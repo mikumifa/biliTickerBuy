@@ -15,6 +15,7 @@ from util.request.BrowerState import (
     generate_browser_fingerprint_state,
 )
 from util.request.CookieManager import CookieManager
+from util.request.order_backoff import OrderBackoff
 from util.request.exceptions import BiliConnectionError, BiliRateLimitError
 from util.proxy.ProxyManager import ProxyManager
 import urllib.parse
@@ -49,6 +50,7 @@ class BiliRequest:
             referer="https://show.bilibili.com/",
             content_type="application/x-www-form-urlencoded",
         )
+        self.order_backoff = OrderBackoff()
         self.request_count = 0  # 记录请求次数
         self.proxy_manager.apply_to_session(self.session)
         self._h2_client: AbstractH2Client | None = None
@@ -272,6 +274,11 @@ class BiliRequest:
                 loguru.logger.warning("HTTP/2 连接状态异常，已重建连接后重试: {}", exc)
 
     def _request(self, method: str, url, data=None, isJson=False):
+        order_request = urllib.parse.unquote(urllib.parse.urlsplit(url).path).endswith(
+            ("/prepare", "/createV2")
+        )
+        if order_request:
+            self.order_backoff.wait()
         response = self._send_with_h2_recovery(
             method,
             url,
@@ -282,6 +289,8 @@ class BiliRequest:
         if response.status_code == 412:
             self.request_count += 1
             return response
+        if order_request and response.status_code == 429:
+            self._observe_limit(429, response)
         if response.status_code == 429:
             raise BiliRateLimitError(
                 "请求被限流(HTTP 429)",
@@ -291,9 +300,25 @@ class BiliRequest:
         response.raise_for_status()
         self.clear_request_count()
         self.mark_current_proxy_success()
-        if response.json().get("msg", "") == "请先登录":
+        payload = response.json()
+        if order_request:
+            code = payload.get("errno", payload.get("code", 0))
+            if isinstance(code, (str, int)) and str(code).isdigit():
+                self._observe_limit(int(code), response)
+        if payload.get("msg", "") == "请先登录":
             raise RuntimeError("当前未登录，请重新登陆")
         return response
+
+    def _observe_limit(self, code, response):
+        delay = self.order_backoff.observe(code, response)
+        if delay:
+            quota = getattr(self, "quota", None)
+            if quota is not None:
+                quota.defer(self.session.proxies.get("https"), delay)
+            reason = "请求被限流(HTTP 429)" if code == 429 else f"订单请求受限 ({code})"
+            raise BiliRateLimitError(
+                f"{reason}，至少等待 {delay} 秒", response=response, code=code
+            )
 
     def get_request_name(self):
         try:
