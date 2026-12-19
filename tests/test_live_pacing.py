@@ -31,10 +31,12 @@ def test_missing_and_invalid_updates_keep_last_valid_values(tmp_path):
     path = tmp_path / "pacing.json"
     pacing = LivePacing(path, 500, 300)
     assert pacing.get("interval_ms") == 500
-    path.write_text('{"interval_ms":1000,"rate_limit_delay_ms":0}', encoding="utf-8-sig")
+    path.write_text(
+        '{"interval_ms":1000,"rate_limit_delay_ms":0}', encoding="utf-8-sig"
+    )
     assert pacing.get("interval_ms") == 1000
     assert pacing.get("rate_limit_delay_ms") == 0
-    for content in ('{', '{"interval_ms":true}', '{"interval_ms":0}', '{}'):
+    for content in ("{", '{"interval_ms":true}', '{"interval_ms":0}', "{}"):
         path.write_text(content, encoding="utf-8")
         assert pacing.get("interval_ms") == 1000
         assert pacing.get("rate_limit_delay_ms") == 0
