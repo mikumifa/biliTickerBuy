@@ -52,7 +52,7 @@ Issues = "https://github.com/mikumifa/biliTickerBuy/issues"
 btb = "main:main"
 
 [tool.setuptools]
-py-modules = ["main", "app_version", "app_update"]
+py-modules = ["agent_ops", "main", "app_version", "app_update"]
 
 [tool.setuptools.data-files]
 assets = [

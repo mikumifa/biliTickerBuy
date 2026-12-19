@@ -4,27 +4,28 @@ import sys
 import warnings
 from typing import Annotated
 
-import tyro
-from starlette.exceptions import StarletteDeprecationWarning
-from app_cmd.buy import buy_cmd
-from app_cmd.cli_args import BuyCliArgs, TickerCliArgs
-from app_cmd.ticker import ticker_cmd
+if sys.argv[1:2] != ["agent"]:
+    import tyro
+    from starlette.exceptions import StarletteDeprecationWarning
+    from app_cmd.buy import buy_cmd
+    from app_cmd.cli_args import BuyCliArgs, TickerCliArgs
+    from app_cmd.ticker import ticker_cmd
 
-warnings.filterwarnings(
-    "ignore",
-    message=r".*HTTP_422_UNPROCESSABLE_ENTITY.*",
-    category=StarletteDeprecationWarning,
-    module=r"gradio\.routes",
-)
-BuyCommand = Annotated[
-    BuyCliArgs,
-    tyro.conf.subcommand(name="buy", prefix_name=False),
-]
-UiCommand = Annotated[
-    TickerCliArgs,
-    tyro.conf.subcommand(name="ui", prefix_name=False),
-]
-CliCommand = BuyCommand | UiCommand
+    warnings.filterwarnings(
+        "ignore",
+        message=r".*HTTP_422_UNPROCESSABLE_ENTITY.*",
+        category=StarletteDeprecationWarning,
+        module=r"gradio\.routes",
+    )
+    BuyCommand = Annotated[
+        BuyCliArgs,
+        tyro.conf.subcommand(name="buy", prefix_name=False),
+    ]
+    UiCommand = Annotated[
+        TickerCliArgs,
+        tyro.conf.subcommand(name="ui", prefix_name=False),
+    ]
+    CliCommand = BuyCommand | UiCommand
 
 
 def _configure_console_encoding() -> None:
@@ -67,6 +68,11 @@ def _explicit_cli_flags(argv: list[str]) -> set[str]:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["agent"]:
+        from agent_ops import main as inspect_main
+
+        raise SystemExit(inspect_main())
+
     _configure_console_encoding()
     argv = _normalize_argv(sys.argv[1:])
     command = tyro.cli(CliCommand, args=argv)  # type: ignore
