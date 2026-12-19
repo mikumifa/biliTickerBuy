@@ -36,6 +36,19 @@
 
 前往飞书： https://n1x87b5cqay.feishu.cn/wiki/Eg4xwt3Dbiah02k1WqOcVk2YnMd
 
+### 运行中调整重试间隔（命令行）
+
+启动 `buy` 前，将环境变量 `BTB_PACING_FILE` 指向 UTF-8 JSON 文件。每个任务可以使用独立文件。
+
+```json
+{
+  "interval_ms": 1000,
+  "rate_limit_delay_ms": 3000
+}
+```
+
+`interval_ms` 是普通重试间隔（正整数），`rate_limit_delay_ms` 是 HTTP 429 后的等待（非负整数）。运行中保存文件后，等待阶段会读取新值。已发出的请求继续处理，无需重启或重新校时。文件缺失、未写完或字段无效时沿用各字段上次有效的值，初次读取前使用启动配置。未设置该环境变量时仍按启动配置执行。
+
 ## ❗ 项目问题
 
 程序使用问题： [点此链接前往 discussions](https://github.com/mikumifa/biliTickerBuy/discussions)
