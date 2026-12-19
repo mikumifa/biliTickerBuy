@@ -495,6 +495,8 @@ def read_task_log_locations():
 
 
 def render_task_manager_panel(task_panel):
+    from task.task_status import status_label
+
     refresh_token = gr.State(_refresh_token())
     payment_url_bus = gr.Textbox(visible=False)
     auto_refresh_timer = gr.Timer(value=2.0)
@@ -524,7 +526,7 @@ def render_task_manager_panel(task_panel):
                         {log_path}
                         """.format(
                             title=html.escape(entry.title),
-                            status=html.escape(entry.status),
+                            status=html.escape(status_label(entry)),
                             status_class=html.escape(status_class),
                             created_at=html.escape(
                                 datetime.fromtimestamp(entry.created_at).strftime(

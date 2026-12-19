@@ -28,19 +28,20 @@ def _collect_payment_fields_from_event(event: Any) -> dict[str, Any]:
         if value not in (None, ""):
             result[key] = value
 
-    message = getattr(event, "message", None)
-    if isinstance(message, str):
-        markers = {
-            "PAYMENT_QR_URL=": "payment_qr_url",
-            "ORDER_ID=": "order_id",
-            "ORDER_DETAIL_URL=": "order_detail_url",
-            "PAYMENT_CODE_URL=": "payment_code_url",
-        }
-        for prefix, field in markers.items():
-            if message.startswith(prefix):
-                result[field] = message.split("=", 1)[1]
-                break
     return result
+
+
+def _event_outcome(event, previous="completed"):
+    """Keep the order outcome independent of translated or omitted terminal messages."""
+    data = getattr(event, "data", None) or {}
+    phase = data.get("phase") or getattr(getattr(event, "state", None), "status", None)
+    if phase == "succeeded" or previous == "succeeded":
+        return "succeeded"
+    if phase == "completed" and data.get("response_code") == 100079:
+        return "duplicate_order"
+    if phase in {"failed", "review", "uncertain"}:
+        return "failed"
+    return previous
 
 
 def _package_root() -> Path:
@@ -297,22 +298,20 @@ def _run_buy_task(
         ),
     )
     _update_task(task_id, status="running", started_at=time.time())
-    succeeded = False
+    outcome = "completed"
     try:
         for event in buy_job.stream():
             message = event.message
-            if message is None:
-                continue
-            _append_log(task_id, message)
-            if "抢票成功" in message:
-                succeeded = True
+            if message is not None:
+                _append_log(task_id, message)
+            outcome = _event_outcome(event, outcome)
             payment_fields = _collect_payment_fields_from_event(event)
             if payment_fields:
                 _update_task(task_id, **payment_fields)
 
         _update_task(
             task_id,
-            status="succeeded" if succeeded else "completed",
+            status=outcome,
             finished_at=time.time(),
         )
     except Exception as exc:
@@ -404,14 +403,12 @@ def run_buy_sync(
     order_id: int | str | None = None
     order_detail_url: str | None = None
     payment_code_url: str | None = None
-    succeeded = False
+    outcome = "completed"
     for event in buy_job.stream():
         message = event.message
-        if message is None:
-            continue
-        logs.append(message)
-        if "抢票成功" in message:
-            succeeded = True
+        if message is not None:
+            logs.append(message)
+        outcome = _event_outcome(event, outcome)
         payment_fields = _collect_payment_fields_from_event(event)
         if "payment_qr_url" in payment_fields:
             payment_qr_url = payment_fields["payment_qr_url"]
@@ -423,9 +420,9 @@ def run_buy_sync(
             payment_code_url = payment_fields["payment_code_url"]
 
     return {
-        "ok": True,
+        "ok": outcome != "failed",
         "validation": validation.to_dict(),
-        "status": "succeeded" if succeeded else "completed",
+        "status": outcome,
         "logs": logs,
         "payment_qr_url": payment_qr_url,
         "order_id": order_id,
