@@ -391,6 +391,9 @@ def stop_task(pid: int):
 
 
 def stop_all_running_tasks():
+    from tab.task_queue import queue
+
+    queue.cancel()
     entries = [
         entry
         for entry in visible_task_entries()
