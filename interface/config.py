@@ -5,9 +5,10 @@ import json
 import math
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from util.Constant import BEIJING_TZ
 
 from util.h2client.constants import H2CLIENT_CONNECTIONS_PER_SOURCE_IP
 from app_cmd.config.ConfigBasic import str_to_bool
@@ -88,17 +89,26 @@ class RuntimeOptions:
         return asdict(self)
 
 
-def normalize_time_start(value: Any) -> str:
+def _format_start_time(value: datetime) -> str:
+    precision = "seconds"
+    if value.microsecond:
+        precision = "microseconds" if value.microsecond % 1000 else "milliseconds"
+    return value.replace(tzinfo=None).isoformat(timespec=precision)
+
+
+def normalize_time_start(value: Any, *, reference_date: date | None = None) -> str:
     if value in (None, ""):
         return ""
     if isinstance(value, datetime):
-        return value.strftime("%Y-%m-%dT%H:%M:%S")
+        return _format_start_time(value)
 
     text = str(value).strip()
     if not text:
         return ""
 
     for fmt in (
+        "%Y-%m-%dT%H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S.%f",
         "%Y-%m-%dT%H:%M:%S",
         "%Y-%m-%dT%H:%M",
         "%Y-%m-%d %H:%M:%S",
@@ -106,31 +116,38 @@ def normalize_time_start(value: Any) -> str:
     ):
         try:
             parsed = datetime.strptime(text, fmt)
-            return parsed.strftime(
-                "%Y-%m-%dT%H:%M:%S" if "%S" in fmt else "%Y-%m-%dT%H:%M"
+            return (
+                _format_start_time(parsed)
+                if "%S" in fmt
+                else parsed.isoformat(timespec="minutes")
             )
         except ValueError:
             continue
 
-    match = re.fullmatch(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?", text)
+    match = re.fullmatch(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,6}))?)?", text)
     if not match:
         raise ValueError(
-            "time_start must be ISO-like datetime or HH:MM[:SS], for example 2026-04-12T00:36 or 00:36"
+            "time_start must be a date and time or a clock time, for example 2026-04-12T00:36:00.200 or 00:36:00.200"
         )
 
     hour = int(match.group(1))
     minute = int(match.group(2))
     second = int(match.group(3) or 0)
+    microsecond = int((match.group(4) or "").ljust(6, "0"))
     if hour > 23 or minute > 59 or second > 59:
         raise ValueError("time_start clock value is out of range")
 
-    now = datetime.now()
-    parsed = now.replace(hour=hour, minute=minute, second=second, microsecond=0)
-    if parsed <= now:
+    now = datetime.now(BEIJING_TZ)
+    parsed = datetime.combine(
+        reference_date or now.date(),
+        time(hour, minute, second, microsecond),
+        BEIJING_TZ,
+    )
+    if reference_date is None and parsed <= now:
         parsed += timedelta(days=1)
     if match.group(3) is None:
-        return parsed.strftime("%Y-%m-%dT%H:%M")
-    return parsed.strftime("%Y-%m-%dT%H:%M:%S")
+        return parsed.replace(tzinfo=None).isoformat(timespec="minutes")
+    return _format_start_time(parsed)
 
 
 def normalize_interval(value: Any) -> int:

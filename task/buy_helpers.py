@@ -173,24 +173,18 @@ def wait_until_start(
         )
     }
 
-    for fmt in (
-        "%Y-%m-%dT%H:%M:%S",
-        "%Y-%m-%d %H:%M:%S",
-        "%Y-%m-%dT%H:%M",
-        "%Y-%m-%d %H:%M",
-    ):
-        try:
-            target_time = datetime.datetime.strptime(time_start, fmt).replace(
-                tzinfo=BEIJING_TZ
-            )
-            break
-        except ValueError:
-            continue
-    else:
-        raise ValueError(f"无法解析抢票时间: {time_start!r}")
+    from interface.config import normalize_time_start
+
+    try:
+        normalized = normalize_time_start(time_start)
+        target_time = datetime.datetime.fromisoformat(normalized).replace(
+            tzinfo=BEIJING_TZ
+        )
+    except ValueError as exc:
+        raise ValueError(f"无法解析抢票时间: {time_start!r}") from exc
 
     delay_seconds = max(0, start_delay_ms) / 1000
-    yield {"message": f"计划抢票开始时间: {target_time.strftime('%Y-%m-%d %H:%M:%S')}"}
+    yield {"message": f"计划抢票开始时间: {normalized.replace('T', ' ')}"}
     if delay_seconds:
         yield {"message": f"开抢延迟 {start_delay_ms} 毫秒"}
 
