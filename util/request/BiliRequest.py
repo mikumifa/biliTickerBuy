@@ -1,4 +1,7 @@
 import secrets
+import os
+from pathlib import Path
+from util.proxy.ProxyRateLimiter import PacedProxyAdapter, ProxyRateLimiter, retry_after
 import time
 from collections.abc import Callable
 from typing import cast
@@ -37,6 +40,13 @@ class BiliRequest:
         self.browser_state = browser_state or generate_browser_fingerprint_state()
         self.deviceId = finalize_device_id(secrets.token_hex(16))
         self.session = requests.Session()
+        path = os.environ.get("BTB_PROXY_RATE_LIMIT_DB")
+        self.quota = ProxyRateLimiter(Path(path)) if path else None
+        self._first_create = False
+        if self.quota:
+            adapter = PacedProxyAdapter(self.quota, None)
+            self.session.mount("https://", adapter)
+            self.session.mount("http://", adapter)
         self.proxy_manager = ProxyManager(
             proxy,
             failure_threshold=proxy_failure_threshold,
@@ -168,6 +178,8 @@ class BiliRequest:
             else True
         )
         h2_client_type = self._h2_client_type
+        if h2_client_type is None and self.quota:
+            self._h2_client_options.setdefault("trust_env", False)
         if h2_client_type is None:
             h2_client_type = cast(H2ClientConstructor, httpx.Client)
         return h2_client_type(
@@ -212,6 +224,7 @@ class BiliRequest:
             self._h2_client = self._build_h2_client()
         client = self._h2_client
         self._refresh_h2_headers(client, method="head", is_json=False)
+        self._acquire_quota(url)
         for cookie in self.cookieManager.get_cookies(force=True) or []:
             name = cookie.get("name")
             value = cookie.get("value")
@@ -226,7 +239,23 @@ class BiliRequest:
     def _random_quote(path: str) -> str:
         return "".join(random.choice([c, f"%{ord(c):02x}"]) for c in path)
 
+    def _acquire_quota(self, url):
+        if not self.quota:
+            return
+        path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+        create = path.endswith("/createV2")
+        self.quota.wait(
+            self.session.proxies.get("https"),
+            first_create=create and self._first_create,
+            cancelled=getattr(self, "_warmup_cancelled", None),
+        )
+        if create:
+            self._first_create = False
+        elif path.endswith("/prepare"):
+            self._first_create = True
+
     def _h2_send(self, method: str, url: str, data=None, isJson=False):
+        self._acquire_quota(url)
         parsed_url = urllib.parse.urlparse(url)
 
         if "createV2" in parsed_url.path:
@@ -278,6 +307,11 @@ class BiliRequest:
             data=data,
             isJson=isJson,
         )
+
+        if self.quota and response.status_code == 429:
+            self.quota.defer(
+                self.session.proxies.get("https"), max(1, retry_after(response))
+            )
 
         if response.status_code == 412:
             self.request_count += 1

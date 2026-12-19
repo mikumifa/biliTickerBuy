@@ -135,6 +135,15 @@ class Buy:
         command.extend(self.to_cli_args())
         env = os.environ.copy()
         env["BTB_PARENT_PID"] = str(os.getpid())
+        from util import LOG_DIR
+
+        if self.config.create_request_proxy_strategy != LOCAL_FANOUT_PROXY_STRATEGY:
+            env["BTB_PROXY_RATE_LIMIT_DB"] = os.path.abspath(
+                os.path.join(LOG_DIR, "proxy-qps", "quota.sqlite3")
+            )
+        else:
+            env.pop("BTB_PROXY_RATE_LIMIT_DB", None)
+
         effective_log_level = log_level or self.config.log_level
         if effective_log_level:
             normalized_log_level = str(effective_log_level).lower()

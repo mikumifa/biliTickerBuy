@@ -294,6 +294,10 @@ def go_start_tab():
         )
         return autofill_value
 
+    from tab.proxy_quota import quota_settings, current_quota
+
+    quota_settings()
+
     def split_proxies(https_proxy_list: list[str], task_num: int) -> list[list[str]]:
         assigned_proxies: list[list[str]] = [[] for _ in range(task_num)]
         for i, proxy in enumerate(https_proxy_list):
@@ -409,6 +413,8 @@ def go_start_tab():
             gr.Info("抢票任务已按队列模式启动。")
             return started
 
+        if proxy_assignment_strategy == "local_fanout" and current_quota().get_qps():
+            raise gr.Error("共享 QPS 开启时不能使用代理池并发。")
         if proxy_assignment_strategy == "local_fanout":
             fanout_proxy_pool = ",".join(https_proxy_list)
             for filename in files:
