@@ -157,6 +157,14 @@ class Buy:
         else:
             env.setdefault("BTB_APP_LOG_NAME", f"{uuid.uuid4()}.log")
         kwargs = {}
+        if log_file_path and not env.get("BTB_PACING_FILE"):
+            from tab.live_controls import pacing_path, settings, write_config
+
+            write_config(
+                log_file_path,
+                settings(self.config.interval, self.config.rate_limit_delay_ms),
+            )
+            env["BTB_PACING_FILE"] = str(pacing_path(log_file_path))
         if os.name == "nt":
             kwargs["creationflags"] = (
                 subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NEW_CONSOLE
