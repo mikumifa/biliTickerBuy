@@ -362,6 +362,12 @@ def go_start_tab():
         queue_concurrency_limit = ConfigDB.get_as_int("queueConcurrencyLimit", 0)
         log_retention_days = buy_config.log_retention_days
         auto_cleanup_logs = ConfigDB.get("autoCleanupLogs")
+        if len(files) > 1 and time_start:
+            from task.batch_clock import capture_offset
+
+            buy_config = buy_config.with_overrides(
+                batch_clock_offset=capture_offset(use_local_time)
+            )
         if auto_cleanup_logs is None:
             auto_cleanup_logs = True
         if auto_cleanup_logs:

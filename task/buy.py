@@ -28,7 +28,6 @@ from util.proxy.ProxyApiProvider import fetch_proxy_api
 from util.proxy.ProxyManager import ProxyManager
 from util.notifer.RandomMessages import get_random_fail_message
 from util.ErrorCodes import ErrorCodes
-from util.TimeUtil import create_time_service
 from util.h2client.constants import H2CLIENT_CONNECTIONS_PER_SOURCE_IP
 from task.buy_helpers import (
     BASE_URL as base_url,
@@ -134,6 +133,10 @@ class Buy:
                 command = [btb_path]
         command.extend(self.to_cli_args())
         env = os.environ.copy()
+        if self.config.batch_clock_offset:
+            env["BTB_BATCH_CLOCK_OFFSET"] = self.config.batch_clock_offset
+            env["BTB_SKIP_INITIAL_TIME_SYNC"] = "1"
+
         env["BTB_PARENT_PID"] = str(os.getpid())
         effective_log_level = log_level or self.config.log_level
         if effective_log_level:
@@ -575,7 +578,9 @@ def buy_stream(config: BuyConfig):
 
     _request.set_100001_handler(_on_100001)
 
-    clock = create_time_service(use_local_time=config.use_local_time)
+    from task.batch_clock import worker_clock
+
+    clock = worker_clock(os.getenv("BTB_BATCH_CLOCK_OFFSET"), config.use_local_time)
     if config.use_local_time:
         yield emit("status", "使用本机时间，跳过 NTP 校时")
 
