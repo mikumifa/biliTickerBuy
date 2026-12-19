@@ -251,12 +251,15 @@ class BiliRequest:
     def _send_with_h2_recovery(self, method: str, url, data=None, isJson=False):
         import httpx
 
+        creating = method.lower() == "post" and urllib.parse.unquote(
+            urllib.parse.urlsplit(url).path
+        ).endswith("/createV2")
         for attempt in range(2):
             try:
                 return self._h2_send(method, url, data=data, isJson=isJson)
             except httpx.TimeoutException as exc:
                 self._invalidate_h2_client()
-                if attempt >= 1:
+                if creating or attempt >= 1:
                     raise BiliConnectionError(
                         "网络请求超时：服务器响应过慢，请稍后重试",
                         cause=exc,
@@ -264,7 +267,7 @@ class BiliRequest:
                 loguru.logger.warning("HTTP 请求超时，已重建连接后重试: {}", exc)
             except httpx.LocalProtocolError as exc:
                 self._invalidate_h2_client()
-                if attempt >= 1:
+                if creating or attempt >= 1:
                     raise BiliConnectionError(
                         "网络连接异常：HTTP/2 连接已断开，重试后仍失败，请稍后再试",
                         cause=exc,

@@ -10,7 +10,7 @@ def test_request_retries_once_after_h2_local_protocol_error(monkeypatch):
         200,
         json={"msg": "", "data": {"ok": True}},
         request=httpx.Request(
-            "POST", "https://show.bilibili.com/api/ticket/order/createV2"
+            "POST", "https://show.bilibili.com/api/ticket/order/prepare"
         ),
     )
     calls = {"count": 0}
@@ -31,7 +31,7 @@ def test_request_retries_once_after_h2_local_protocol_error(monkeypatch):
     monkeypatch.setattr(request, "_invalidate_h2_client", fake_invalidate)
 
     result = request.post(
-        "https://show.bilibili.com/api/ticket/order/createV2",
+        "https://show.bilibili.com/api/ticket/order/prepare",
         data={},
     )
 
@@ -58,7 +58,7 @@ def test_request_raises_connection_error_after_second_h2_local_protocol_error(
     monkeypatch.setattr(request, "_invalidate_h2_client", fake_invalidate)
 
     try:
-        request.post("https://show.bilibili.com/api/ticket/order/createV2", data={})
+        request.post("https://show.bilibili.com/api/ticket/order/prepare", data={})
     except BiliConnectionError as exc:
         assert "HTTP/2 连接已断开" in str(exc)
         assert isinstance(exc.cause, httpx.LocalProtocolError)
