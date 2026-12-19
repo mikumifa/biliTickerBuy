@@ -208,8 +208,15 @@ def buy_cmd(args: BuyCliArgs):
         args.tickets_info,
         args.config_file,
     )
-    filename = os.path.basename(config_path) if config_path else "default"
-    filename_only = os.path.basename(filename)
+    from task.task_display import task_name_from_path
+
+    filename_only = args.task_name.strip() or task_name_from_path(config_path)
+    args = args.with_overrides(task_name=filename_only)
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleTitleW(ctypes.c_wchar_p(filename_only))
+
     log_file_name = resolve_log_file_name()
     child_process_mode = os.environ.get("BTB_CHILD_PROCESS", "") == "1"
     use_terminal_renderer = os.name == "nt" and not child_process_mode

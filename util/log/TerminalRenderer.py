@@ -258,7 +258,7 @@ class TextualTerminalRenderer(BaseTerminalRenderer):
                         yield self.log_widget
 
             def on_mount(self) -> None:
-                self.title = ""
+                self.title = context.config_name
                 self.sub_title = ""
 
                 self.update_status()
@@ -286,6 +286,7 @@ class TextualTerminalRenderer(BaseTerminalRenderer):
 
                 panel = Panel(
                     table,
+                    title=Text(context.config_name),
                     border_style="cyan",
                     padding=(0, 1),
                     expand=True,

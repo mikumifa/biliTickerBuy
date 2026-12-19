@@ -31,6 +31,9 @@ class BuyConfig(BasicConfig):
     )
     """Path to a ticket configuration JSON file."""
 
+    task_name: str = config_field("", cli="--task-name")
+    """Display name for the terminal and payment QR image."""
+
     time_start: str = config_field(
         "",
         env="BTB_TIME_START",

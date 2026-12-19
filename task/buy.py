@@ -11,7 +11,8 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from json import JSONDecodeError
 import shutil
-import qrcode
+from task.task_display import save_payment_qr, task_name_from_path
+from util import TEMP_PATH
 from loguru import logger
 
 from requests import HTTPError, RequestException
@@ -78,6 +79,8 @@ class Buy:
     def resolved_config(self) -> BuyConfig:
         return self.config.with_overrides(
             tickets_info=self._resolved_tickets_info(),
+            task_name=self.config.task_name
+            or task_name_from_path(self.config.config_file),
         )
 
     def stream(self):
@@ -989,11 +992,19 @@ def buy_stream(config: BuyConfig):
                     except Exception as exc:
                         yield emit("status", f"自动打开支付链接失败: {exc}")
                 if config.show_qrcode and payment_result.get("payment_code_url"):
-                    qr_gen = qrcode.QRCode()
-                    qr_gen.add_data(payment_result["payment_code_url"])
-                    qr_gen.make(fit=True)
-                    qr_gen_image = qr_gen.make_image()
-                    qr_gen_image.show()  # type: ignore
+                    try:
+                        path = save_payment_qr(
+                            payment_result["payment_code_url"],
+                            config.task_name,
+                            TEMP_PATH,
+                        )
+                        yield emit("status", f"付款二维码已保存：{path}")
+                        if os.name == "nt":
+                            os.startfile(path)
+                        else:
+                            webbrowser.open(path.as_uri())
+                    except OSError as exc:
+                        yield emit("status", f"打开付款二维码失败：{exc}")
                 # 让 Server酱/Bark/PushPlus 等渠道的 daemon 线程有时间持续重发。
                 notifierManager.join_all(timeout=15)
                 # 关键：退出前做一次同步阻塞发送（带 timeout+重试），确认送达再退出。
