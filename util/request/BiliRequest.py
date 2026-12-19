@@ -205,7 +205,44 @@ class BiliRequest:
         client.headers.clear()
         client.headers.update(self._build_h2_headers(method=method, is_json=is_json))
 
-    def prewarm_h2_connection(self, url: str) -> None:
+    def copy_for_warmup(
+        self, *, cancelled: Callable[[], bool] | None = None
+    ) -> "BiliRequest":
+        """Make a separate client on the active route for read-only warmup."""
+        candidate = BiliRequest(
+            cookies=self.cookieManager.get_cookies(force=True),
+            proxy=self.proxy_manager.current_proxy,
+            browser_state=self.browser_state,
+            h2_client_type=self._h2_client_type,
+            h2_client_options=self._h2_client_options,
+        )
+        candidate._warmup_cancelled = cancelled
+        candidate.headers = self.headers.copy()
+        candidate.deviceId = self.deviceId
+        candidate.session.verify = self.session.verify
+        return candidate
+
+    def reuse_warmed_connection(self, candidate: "BiliRequest") -> bool:
+        if (
+            candidate._h2_client is None
+            or self.session.proxies != candidate.session.proxies
+            or self.session.verify != candidate.session.verify
+            or self._h2_client_type != candidate._h2_client_type
+            or self._h2_client_options != candidate._h2_client_options
+        ):
+            return False
+        self._h2_client, candidate._h2_client = (
+            candidate._h2_client,
+            self._h2_client,
+        )
+        return True
+
+    def close(self) -> None:
+        self._invalidate_h2_client()
+        self.session.close()
+        self.cookieManager.db.close()
+
+    def prewarm_h2_connection(self, url: str) -> bool:
         import httpx
 
         if self._h2_client is None:
@@ -218,9 +255,10 @@ class BiliRequest:
             if name and value is not None:
                 client.cookies.set(name, value, domain=".bilibili.com")
         try:
-            client.head(url)
+            response = client.head(url)
+            return 200 <= response.status_code < 400
         except httpx.HTTPError:
-            pass
+            return False
 
     @staticmethod
     def _random_quote(path: str) -> str:

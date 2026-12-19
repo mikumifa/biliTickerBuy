@@ -594,15 +594,18 @@ def buy_stream(config: BuyConfig):
     # 失败只告警不阻断抢票（避免通知配置问题耽误抢票）。
     _precheck_notifiers(config.notifier_config)
 
-    for wait_state in _wait_until_start(
+    from task.scheduled_warmup import ScheduledWarmup
+
+    warmup = ScheduledWarmup(int(tickets_info["project_id"]), f"{base_url}/")
+    states = _wait_until_start(
         config.time_start,
-        warmup=refresh_hot_and_warm,
         clock=clock,
         start_delay_ms=config.start_delay_ms,
         page_status_check=page_status_check,
         page_check_before_seconds=page_check_before_seconds,
         page_timeout_seconds=page_timeout_seconds,
-    ):
+    )
+    for wait_state in warmup.countdown(_request, states):
         wait_message = wait_state.get("message")
         countdown_value = wait_state.get("countdown")
         countdown_seconds = wait_state.get("countdown_seconds")
@@ -629,6 +632,10 @@ def buy_stream(config: BuyConfig):
                 ),
             ),
         )
+    if warmup.hot_project:
+        is_hot_project = True
+        tickets_info["is_hot_project"] = True
+
     while isRunning:
         try:
             request_result: dict | None = None
