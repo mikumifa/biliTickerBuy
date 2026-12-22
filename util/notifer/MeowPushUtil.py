@@ -4,7 +4,7 @@ from util.notifer.Notifier import NotifierBase
 
 
 class MeowPushNotifier(NotifierBase):
-    """喵Push 应用通知，与使用昵称的 MeoW 独立。"""
+    """通过喵Push发送时效性通知。"""
 
     def __init__(self, key: str, **kwargs):
         super().__init__(**kwargs)
