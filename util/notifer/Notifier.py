@@ -384,6 +384,23 @@ class NotifierManager:
             except Exception as e:
                 loguru.logger.error(f"MeoW创建失败: {e}")
 
+        # 喵Push
+        if getattr(config, "meowpush_key", "").strip():
+            try:
+                from util.notifer.MeowPushUtil import MeowPushNotifier
+
+                notifier = MeowPushNotifier(
+                    key=config.meowpush_key,
+                    title=title,
+                    content=content,
+                    interval_seconds=interval_seconds,
+                    duration_minutes=duration_minutes,
+                    timeout=timeout,
+                )
+                manager.register_notifier("MeowPush", notifier)
+            except Exception:
+                loguru.logger.error("喵Push 创建失败")
+
         # Telegram
         if config.telegram_bot_token and config.telegram_chat_id:
             try:
@@ -447,6 +464,7 @@ class NotifierManager:
             ("Bark", config.bark_token, "Bark"),
             ("Ntfy", config.ntfy_url, "Ntfy"),
             ("MeoW", config.meow_nickname, "MeoW"),
+            ("MeowPush", config.meowpush_key, "喵Push"),
             (
                 "Telegram",
                 config.telegram_bot_token and config.telegram_chat_id,

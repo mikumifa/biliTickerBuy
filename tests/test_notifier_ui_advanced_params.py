@@ -97,3 +97,17 @@ def test_notify_advanced_callbacks_reject_invalid_values(monkeypatch):
     assert fake.store["notifyReadTimeout"] == 10.0
     assert fake.store["notifyRetries"] == 3
     assert fake.store["notifyBackoff"] == 0.5
+
+
+def test_meowpush_save_and_clear_without_echoing_key(monkeypatch):
+    fake, handlers = _build_tab(monkeypatch)
+    save = handlers["inner_input_meowpush"]
+    key = "mpap" + "0" * 26
+    result = save(f" {key} ")
+    assert fake.store["meowpushKey"] == key
+    assert result["value"] == ""
+    assert key not in result["placeholder"]
+    assert save(" invalid-key ")["value"] == ""
+    assert fake.store["meowpushKey"] == "invalid-key"
+    assert save("  ")["placeholder"] == "未配置"
+    assert fake.store["meowpushKey"] == ""

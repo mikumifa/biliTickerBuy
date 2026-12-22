@@ -188,6 +188,16 @@ class NotifierConfig(BasicConfig):
     )
     """Initial exponential backoff between retries, in seconds."""
 
+    meowpush_key: str = config_field(
+        "",
+        env="BTB_MEOWPUSH_KEY",
+        runtime="meowpush_key",
+        db="meowpushKey",
+        cli="--notifier-config.meowpush-key",
+        cast=str.strip,
+    )
+    """MeowPush application push key (mpap...)."""
+
     @classmethod
     def from_runtime_options(cls, runtime_options) -> "NotifierConfig":
         data = (
