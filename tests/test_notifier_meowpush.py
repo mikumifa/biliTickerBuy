@@ -1,6 +1,6 @@
 """仅在本地模拟喵Push 发送与配置，不访问推送服务或购票接口。"""
 
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 import requests
@@ -31,27 +31,48 @@ def test_meowpush_configuration(monkeypatch):
     ).list_notifiers()
 
 
-def test_meowpush_and_meow_sync(monkeypatch):
+def test_meowpush_sync_with_another_notifier(monkeypatch):
     post = Mock(return_value=Mock(status_code=200))
     post.return_value.json.return_value = {"accepted": 2, "failed": 0}
     monkeypatch.setattr(requests, "post", post)
     cfg = NotifierConfig(
         meowpush_key=KEY,
-        meow_nickname="other",
         notify_connect_timeout=2,
         notify_read_timeout=4,
     )
     manager = NotifierManager.create_from_config(cfg, "t", "c")
     other = Mock()
-    monkeypatch.setattr(manager.notifier_dict["MeoW"], "send_message", other)
-    assert manager.send_all_sync("提醒", "请查看") == {"MeoW": True, "MeowPush": True}
-    other.assert_called_once_with("提醒", "请查看")
+    other.send_once_sync.return_value = True
+    manager.register_notifier("other", other)
+    title = "抢票成功"
+    assert manager.send_all_sync(title, "请查看") == {"MeowPush": True, "other": True}
+    other.send_once_sync.assert_called_once_with(
+        title, "请查看", retries=ANY, backoff=ANY
+    )
     post.assert_called_once_with(
         "https://send.meowpush.com/",
-        json={"key": KEY, "title": "提醒", "body": "请查看", "level": "time-sensitive"},
+        json={
+            "key": KEY,
+            "title": title,
+            "body": "请查看",
+            "level": "time-sensitive",
+            "url": "https://mall.bilibili.com/neul/index.html?page=box_me&noTitleBar=1",
+        },
         timeout=(2, 4),
         allow_redirects=False,
     )
+
+
+@pytest.mark.parametrize(
+    "title", ["🎫 抢票测试", "抢票预检", "代理已全部失效", "抢票成功测试"]
+)
+def test_meowpush_omits_url_for_non_success(monkeypatch, title):
+    post = Mock(return_value=Mock(status_code=200))
+    post.return_value.json.return_value = {"accepted": 1, "failed": 0}
+    monkeypatch.setattr(requests, "post", post)
+    MeowPushNotifier(key=KEY, title=title, content="抢票成功").run()
+    post.assert_called_once()
+    assert "url" not in post.call_args.kwargs["json"]
 
 
 @pytest.mark.parametrize(
@@ -105,9 +126,9 @@ def test_meowpush_leaves_key_validation_to_server(monkeypatch):
 
 
 def test_meowpush_runtime_options_round_trip():
-    options = build_runtime_options(meowpush_key=KEY, barkToken="bark")
+    options = build_runtime_options(meowpush_key=KEY, notify_proxy_exhausted=True)
     restored = RuntimeOptions.from_mapping(options.to_dict())
     config = BuyConfig.from_runtime_options("{}", restored).notifier_config
     assert config.meowpush_key == KEY
-    assert config.bark_token == "bark"
-    assert RuntimeOptions.from_mapping({"barkToken": "bark"}).meowpush_key == ""
+    assert config.notify_proxy_exhausted is True
+    assert RuntimeOptions.from_mapping({}).meowpush_key == ""

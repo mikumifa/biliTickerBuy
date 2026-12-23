@@ -18,6 +18,10 @@ class MeowPushNotifier(NotifierBase):
         }
         if title:
             payload["title"] = title[:256]
+        if title == "抢票成功":
+            payload["url"] = (
+                "https://mall.bilibili.com/neul/index.html?page=box_me&noTitleBar=1"
+            )
         try:
             response = requests.post(
                 "https://send.meowpush.com/",
