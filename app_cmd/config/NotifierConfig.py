@@ -196,7 +196,7 @@ class NotifierConfig(BasicConfig):
         cli="--notifier-config.meowpush-key",
         cast=str.strip,
     )
-    """MeowPush application push key (mpap...)."""
+    """Push key for MeowPush."""
 
     @classmethod
     def from_runtime_options(cls, runtime_options) -> "NotifierConfig":
