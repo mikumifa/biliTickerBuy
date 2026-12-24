@@ -35,8 +35,8 @@ async () => {
         if (!window.MeowPushConnect) {
             await new Promise((resolve, reject) => {
                 const script = document.createElement("script");
-                script.src = "https://dstatic.meowpush.com/meowpush-app-connect/0.2.0/connect.min.js";
-                script.integrity = "sha384-rzd5lmmboltmc1/6J6LpWlMI/J6CSsmqs+d3YVyhZ8jiCFh8Kz1Ya4BSie3M95Qu";
+                script.src = "https://dstatic.meowpush.com/meowpush-app-connect/0.2.1/connect.min.js";
+                script.integrity = "sha384-cjbXrbDx485i0PkSfLwVMFboOCHTKZzdGhB8gBv52Opcy04Tbf5BBCzPa3v2vRw6";
                 script.crossOrigin = "anonymous";
                 script.onload = resolve;
                 script.onerror = reject;
@@ -705,7 +705,7 @@ def go_settings_tab(header_ui):
                         interactive=False,
                     )
 
-            with gr.Tab("推送"):
+            with gr.Tab("推送") as notify_tab:
                 with gr.Column(elem_classes="btb-card btb-layout-card"):
                     gr.Markdown("### 配置抢票推送消息")
                     gr.Markdown(
@@ -795,6 +795,7 @@ def go_settings_tab(header_ui):
                         meowpush_connect = gr.Button(
                             "一键连接喵Push",
                             elem_id="btb-meowpush-connect",
+                            visible=False,
                             elem_classes="btb-soft-button",
                             min_width=0,
                         )
@@ -1049,6 +1050,22 @@ def go_settings_tab(header_ui):
     )
     meow_ui.submit(fn=inner_input_meow, inputs=meow_ui, outputs=meow_ui)
     meowpush_ui.submit(fn=inner_input_meowpush, inputs=meowpush_ui, outputs=meowpush_ui)
+    notify_tab.select(
+        fn=None,
+        js="""
+        () => {
+            const { protocol, hostname } = window.location;
+            const supported = window.origin !== "null" && typeof fetch === "function"
+                && typeof AbortController === "function" && typeof URL === "function"
+                && (protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)));
+            return [
+                { __type__: "update", visible: supported },
+                { __type__: "update", ...(supported ? {} : { info: "粘贴推送密钥，或配置 HTTPS 访问以使用一键授权。 [了解更多](https://docs.meowpush.com/zh/applications/)" }) },
+            ];
+        }
+        """,
+        outputs=[meowpush_connect, meowpush_ui],
+    )
     meowpush_connect.click(fn=None, js=_MEOWPUSH_CONNECT)
     ntfy_ui.submit(fn=inner_input_ntfy, inputs=ntfy_ui, outputs=ntfy_ui)
     ntfy_username_ui.submit(

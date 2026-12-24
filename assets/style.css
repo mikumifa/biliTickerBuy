@@ -947,7 +947,7 @@ div:has(> .btb-hero),
   position: relative;
 }
 
-#btb-meowpush-key .input-container {
+#btb-meowpush-field:has(#btb-meowpush-connect) .input-container {
   width: calc(100% - var(--connect-width) - 8px);
 }
 
