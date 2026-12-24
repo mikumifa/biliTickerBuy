@@ -942,6 +942,39 @@ div:has(> .btb-hero),
   box-shadow: var(--shadow-subtle) !important;
 }
 
+#btb-meowpush-field {
+  --connect-width: 136px;
+  position: relative;
+}
+
+#btb-meowpush-field:has(#btb-meowpush-connect) .input-container {
+  width: calc(100% - var(--connect-width) - 8px);
+}
+
+#btb-meowpush-connect {
+  position: absolute;
+  right: 13px;
+  bottom: 11px;
+  width: var(--connect-width);
+  min-height: 42px;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  #btb-meowpush-field {
+    --connect-width: 104px;
+  }
+
+  #btb-meowpush-connect {
+    font-size: 12px;
+  }
+
+  #btb-meowpush-key input {
+    padding-inline: 6px;
+  }
+}
+
 .btb-stop-all-button {
   background: color-mix(
     in srgb,

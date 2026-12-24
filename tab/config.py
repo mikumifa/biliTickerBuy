@@ -23,6 +23,55 @@ from util.Constant import (
 from util.h2client.constants import H2CLIENT_CONNECTIONS_PER_SOURCE_IP
 
 
+# 仅在用户主动连接时加载固定版本的官方 SDK，密钥仍由用户确认保存。
+_MEOWPUSH_CONNECT = """
+async () => {
+    const button = document.querySelector("#btb-meowpush-connect");
+    const input = document.querySelector("#btb-meowpush-key input");
+    if (!button || !input || button.disabled) return;
+    const previous = input.value;
+    button.disabled = true;
+    try {
+        if (!window.MeowPushConnect) {
+            await new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://dstatic.meowpush.com/meowpush-app-connect/0.2.1/connect.min.js";
+                script.integrity = "sha384-cjbXrbDx485i0PkSfLwVMFboOCHTKZzdGhB8gBv52Opcy04Tbf5BBCzPa3v2vRw6";
+                script.crossOrigin = "anonymous";
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+        if (!input.isConnected) return;
+        const { hostname, origin, protocol } = window.location || {};
+        const websiteUrl = (protocol === "http:" || protocol === "https:") && origin && origin !== "null"
+            && hostname !== "localhost" && hostname !== "127.0.0.1"
+            ? origin
+            : "https://github.com/mikumifa/biliTickerBuy";
+        const { pushKey } = await window.MeowPushConnect.connect({
+            application: {
+                name: "biliTickerBuy",
+                description: "接收抢票结果与运行通知",
+                websiteUrl,
+                iconUrl: "https://dstatic.meowpush.com/third-party-res/icons/bilitickerbuy.png"
+            },
+            locale: "zh-CN"
+        });
+        if (input.isConnected && input.value === previous) {
+            input.value = pushKey;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.focus();
+        }
+    } catch {
+        alert("喵Push 连接未完成。请允许弹窗后重试，或手动填写推送密钥。");
+    } finally {
+        button.disabled = false;
+    }
+}
+"""
+
+
 def go_settings_tab(header_ui):
     buy_defaults = BuyConfig.from_config_db()
     hide_header_default = ConfigDB.get_as_bool("hideHeader", False)
@@ -154,6 +203,13 @@ def go_settings_tab(header_ui):
             parsed = default
         ConfigDB.insert("barkVolume", parsed)
         return gr.update(value=ConfigDB.get_as_int("barkVolume", default))
+
+    def meowpush_placeholder():
+        return "已配置，留空回车可停用" if ConfigDB.get("meowpushKey") else "未配置"
+
+    def inner_input_meowpush(x):
+        ConfigDB.insert("meowpushKey", (x or "").strip())
+        return gr.update(value="", placeholder=meowpush_placeholder())
 
     def inner_input_meow(x):
         ConfigDB.insert("meowNickname", x)
@@ -649,7 +705,7 @@ def go_settings_tab(header_ui):
                         interactive=False,
                     )
 
-            with gr.Tab("推送"):
+            with gr.Tab("推送") as notify_tab:
                 with gr.Column(elem_classes="btb-card btb-layout-card"):
                     gr.Markdown("### 配置抢票推送消息")
                     gr.Markdown(
@@ -657,7 +713,7 @@ def go_settings_tab(header_ui):
                         🗨️ **抢票成功提醒**
 
                         > 你需要去对应的网站获取 key 或 token，然后填入下面的输入框  
-                        > [Server酱<sup>Turbo</sup>](https://sct.ftqq.com/sendkey) | [pushplus](https://www.pushplus.plus/uc.html) | [Server酱<sup>3</sup>](https://sc3.ft07.com/sendkey) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [Telegram](https://t.me/BotFather)
+                        > [Server酱<sup>Turbo</sup>](https://sct.ftqq.com/sendkey) | [pushplus](https://www.pushplus.plus/uc.html) | [Server酱<sup>3</sup>](https://sc3.ft07.com/sendkey) | [ntfy](https://ntfy.sh/) | [Bark](https://bark.day.app/) | MeoW | [喵Push](https://meowpush.com/) | [Telegram](https://t.me/BotFather)
                         > 留空以不启用提醒功能
 
                         ### 🔍 推送服务对比
@@ -670,12 +726,13 @@ def go_settings_tab(header_ui):
                         | ntfy     | APP推送, 功能强大, 支持长期响铃 | 配置复杂，需要手动搭建或注册公网地址 |
                         | Bark     | iOS通知推送，配置简单，无视静音和勿扰模式，支持APP跳转 | 仅支持iOS设备 |
                         | MeoW     | HMS系统级通知推送，配置简单，无需后台常驻 | 仅支持鸿蒙设备 |
+                        | 喵Push  | 全平台，支持一键连接，可批量通知多台设备 | 暂未支持Linux |
                         | Telegram | 全平台支持，API 免费，消息可靠 | 需要科学上网 |
 
                         ✅ 推荐：初次使用建议选择 **pushplus** 或 **Server酱ᵀᵘʳᵇᵒ**，配置最简单
                         🍎 iOS用户推荐使用 **Bark**，通知效果最佳
-                        ⭕ 鸿蒙用户推荐使用 **MeoW**，HMS系统级推送
-                        🤖 海外用户/全平台推荐使用 **Telegram**，API 免费且稳定
+                        ⭕ 鸿蒙用户推荐使用 **MeoW** 或**喵Push**，HMS系统级推送
+                        🤖 海外用户/全平台推荐使用 **Telegram**（API 免费且稳定）或**喵Push**
                         🛠️ 追求高度自由/有自建服务器/需要在抢票成功时通过手机播放铃声时，建议用 **ntfy** 或 **Server酱³**
                         """
                     )
@@ -724,6 +781,24 @@ def go_settings_tab(header_ui):
                         interactive=True,
                         info="https://www.chuckfang.com/MeoW/api_doc.html",
                     )
+                    gr.Markdown("#### 喵Push")
+                    with gr.Row(elem_id="btb-meowpush-field"):
+                        meowpush_ui = gr.Textbox(
+                            label="推送密钥｜输入完成后，回车键保存",
+                            placeholder=meowpush_placeholder(),
+                            interactive=True,
+                            elem_id="btb-meowpush-key",
+                            info="粘贴推送密钥，或点击一键连接授权自动填入。 [了解更多](https://docs.meowpush.com/zh/applications/)",
+                            max_lines=1,
+                            min_width=0,
+                        )
+                        meowpush_connect = gr.Button(
+                            "一键连接喵Push",
+                            elem_id="btb-meowpush-connect",
+                            visible=False,
+                            elem_classes="btb-soft-button",
+                            min_width=0,
+                        )
                     gr.Markdown("#### Ntfy")
                     ntfy_ui = gr.Textbox(
                         value=ConfigDB.get("ntfyUrl") or "",
@@ -974,6 +1049,24 @@ def go_settings_tab(header_ui):
         inner_input_bark_volume,
     )
     meow_ui.submit(fn=inner_input_meow, inputs=meow_ui, outputs=meow_ui)
+    meowpush_ui.submit(fn=inner_input_meowpush, inputs=meowpush_ui, outputs=meowpush_ui)
+    notify_tab.select(
+        fn=None,
+        js="""
+        () => {
+            const { protocol, hostname } = window.location;
+            const supported = window.origin !== "null" && typeof fetch === "function"
+                && typeof AbortController === "function" && typeof URL === "function"
+                && (protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)));
+            return [
+                { __type__: "update", visible: supported },
+                { __type__: "update", ...(supported ? {} : { info: "粘贴推送密钥，或配置 HTTPS 访问以使用一键授权。 [了解更多](https://docs.meowpush.com/zh/applications/)" }) },
+            ];
+        }
+        """,
+        outputs=[meowpush_connect, meowpush_ui],
+    )
+    meowpush_connect.click(fn=None, js=_MEOWPUSH_CONNECT)
     ntfy_ui.submit(fn=inner_input_ntfy, inputs=ntfy_ui, outputs=ntfy_ui)
     ntfy_username_ui.submit(
         fn=inner_input_ntfy_username,
@@ -1186,6 +1279,7 @@ def go_settings_tab(header_ui):
                 )
             ),
             gr.update(value=ConfigDB.get("meowNickname") or ""),
+            gr.update(value="", placeholder=meowpush_placeholder()),
             gr.update(value=ConfigDB.get("ntfyUrl") or ""),
             gr.update(value=ConfigDB.get("ntfyUsername") or ""),
             gr.update(value=ConfigDB.get("ntfyPassword") or ""),
@@ -1239,6 +1333,7 @@ def go_settings_tab(header_ui):
         bark_ui,
         bark_volume_ui,
         meow_ui,
+        meowpush_ui,
         ntfy_ui,
         ntfy_username_ui,
         ntfy_password_ui,

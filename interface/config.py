@@ -42,6 +42,7 @@ class RuntimeOptions:
     barkToken: str = ""
     barkVolume: int = 10
     meowNickname: str = ""
+    meowpush_key: str = field(default="", kw_only=True)
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     telegram_http_proxy: str = ""
@@ -333,6 +334,7 @@ def build_runtime_options(
     barkToken: str = "",
     barkVolume: int = 10,
     meowNickname: str = "",
+    meowpush_key: str = "",
     telegram_bot_token: str = "",
     telegram_chat_id: str = "",
     telegram_http_proxy: str = "",
@@ -388,6 +390,7 @@ def build_runtime_options(
         barkToken=barkToken,
         barkVolume=normalize_bark_volume(barkVolume, default=10),
         meowNickname=meowNickname,
+        meowpush_key=meowpush_key,
         telegram_bot_token=telegram_bot_token,
         telegram_chat_id=telegram_chat_id,
         telegram_http_proxy=telegram_http_proxy,

@@ -18,5 +18,6 @@ services:
       # - BTB_PUSHPLUSTOKEN=your_pushplus_token
       # - BTB_BARKTOKEN=your_bark_token
       # - BTB_BARK_VOLUME=10
+      # - BTB_MEOWPUSH_KEY
       # - BTB_NTFY_URL=https://ntfy.sh/topic
     restart: unless-stopped
